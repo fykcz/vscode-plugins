@@ -250,6 +250,18 @@ const previewTests: Tests = {
     await expectPicture('Invoicing', 9);
   },
 
+  async 'button in the editor title and context menu of the tree'() {
+    // VS Code passes the address of the file and the editor group to buttons in the title.
+    const uri = vscode.Uri.file(file('ShopDB/public/diagrams/Stock.d2'));
+    await vscode.commands.executeCommand('d2PsqlModel.preview', uri, { groupId: 0, editorIndex: 0 });
+    await expectPicture('Stock', 6);
+    await waitFor(() => tree.getChildren().length > 0);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.preview', element('ShopDB', 'public', 'stock'));
+    await expectPicture('stock – neighborhood', 4);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.preview', element('ShopDB', 'public', 'diagrams', 'Invoicing'));
+    await expectPicture('Invoicing', 9);
+  },
+
   async 'opening the definition keeps the preview'() {
     await preview.receive({ type: 'open', table: 'document' });
     assert.ok(activePath().endsWith('/documents/tables/document.d2'));

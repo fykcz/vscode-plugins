@@ -47,7 +47,7 @@ export class ModelPreview implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration('d2PsqlModel.d2Path')) void this.render(true);
       }),
-      vscode.commands.registerCommand('d2PsqlModel.preview', (target?: Target) => this.openFor(target)),
+      vscode.commands.registerCommand('d2PsqlModel.preview', (target?: Target | vscode.Uri) => this.openFor(target)),
     ];
   }
 
@@ -81,8 +81,11 @@ export class ModelPreview implements vscode.Disposable {
     }
   }
 
-  private async openFor(target?: Target): Promise<void> {
-    const uri = target ? toUri(target.root, target.path) : vscode.window.activeTextEditor?.document.uri;
+  /** The button in the editor title passes the address of the file, the command palette passes nothing. */
+  private async openFor(target?: Target | vscode.Uri): Promise<void> {
+    const uri = target instanceof vscode.Uri ? target
+      : target ? toUri(target.root, target.path)
+      : vscode.window.activeTextEditor?.document.uri;
     const file = uri && this.store.locate(uri);
     const path = file?.path.replace(/\.md$/, '.d2');
     if (!file || !createSource(file, path!)) {
