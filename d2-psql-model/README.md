@@ -2,6 +2,14 @@
 
 VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/) and documented in Markdown. The full specification (in Czech) is in [SPEC.md](./SPEC.md).
 
+## Features
+
+- **Go to Definition** from diagram imports, edge targets, edge columns and `table.column` in constraints.
+- **Find All References** to a table: edges, constraints and diagram imports.
+- **Hover** over tables and columns, **CodeLens** above a table, **Outline** of a table.
+- Commands **D2 Model: Go to Table...** and **D2 Model: Switch Between D2 and Documentation**.
+- **Checks** `M001`–`M502` in the Problems panel, see [SPEC.md](./SPEC.md), chapter 5.3.
+
 ## Settings
 
 - `d2PsqlModel.roots` – model root directories, absolute or relative to the workspace folder. Replaces the detection by `common/header.d2`.

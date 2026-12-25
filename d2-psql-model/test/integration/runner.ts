@@ -5,6 +5,7 @@ import { runTests } from '@vscode/test-electron';
 
 /**
  * Runs the suite in a real VS Code with its own profile and a temporary copy of the made-up model.
+ * TEST_GROUP selects a part of the suite: "navigation" or "changes".
  * VSCODE_PATH selects an installed VS Code; otherwise the oldest supported version is downloaded.
  */
 const project = join(import.meta.dirname, '..');

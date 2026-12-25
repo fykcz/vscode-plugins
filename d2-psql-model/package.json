@@ -25,6 +25,26 @@
     "workspaceContains:**/common/header.d2"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "d2PsqlModel.goToTable",
+        "title": "Go to Table...",
+        "category": "D2 Model"
+      },
+      {
+        "command": "d2PsqlModel.switchDocumentation",
+        "title": "Switch Between D2 and Documentation",
+        "category": "D2 Model"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "d2PsqlModel.switchDocumentation",
+          "when": "resourceExtname == .d2 || resourceExtname == .md"
+        }
+      ]
+    },
     "configuration": {
       "title": "D2 PostgreSQL Model",
       "properties": {

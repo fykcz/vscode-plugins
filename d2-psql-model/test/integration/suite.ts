@@ -6,7 +6,17 @@ import * as vscode from 'vscode';
 const workspace = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
 const root = join(workspace, 'docs', 'model');
 const PRODUCT = 'ShopDB/public/tables/product.d2';
+const INVOICE = 'ShopDB/public/tables/invoice.d2';
 const file = (path: string) => join(root, path);
+const activePath = () => vscode.window.activeTextEditor?.document.uri.path ?? '';
+
+/** Runs a language feature at the first occurrence of the text. */
+async function at<T>(command: string, path: string, text: string): Promise<T> {
+  const document = await vscode.workspace.openTextDocument(file(path));
+  const offset = document.getText().indexOf(text);
+  assert.ok(offset >= 0, text);
+  return vscode.commands.executeCommand<T>(command, document.uri, document.positionAt(offset + 1));
+}
 
 /** Findings of the extension as `CODE file:line`. */
 function findings(): string[] {
@@ -25,6 +35,22 @@ async function waitFor(condition: () => boolean): Promise<void> {
   while (!condition() && Date.now() < deadline) await pause(50);
 }
 
+/** Windows refuses to rename a directory while any program is reading from it, so it is tried repeatedly. */
+async function rename(from: string, to: string): Promise<void> {
+  let error: unknown;
+  await waitFor(() => {
+    try {
+      renameSync(from, to);
+      error = undefined;
+      return true;
+    } catch (e) {
+      error = e;
+      return false;
+    }
+  });
+  if (error) throw error;
+}
+
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function replaceOnDisk(path: string, from: string, to: string): () => void {
@@ -38,12 +64,75 @@ async function configure(key: string, value: unknown): Promise<void> {
   await vscode.workspace.getConfiguration('d2PsqlModel').update(key, value, vscode.ConfigurationTarget.Workspace);
 }
 
-const tests: Record<string, () => Promise<void>> = {
+type Tests = Record<string, () => Promise<void>>;
+
+const navigation: Tests = {
   async 'the made-up model has no findings'() {
     await pause(1000);
     await expectFindings();
   },
 
+  async 'definition'() {
+    const [link] = await at<vscode.LocationLink[]>('vscode.executeDefinitionProvider', INVOICE, 'customer.id');
+    assert.ok(link!.targetUri.path.endsWith('/tables/customer.d2'));
+    const customer = await vscode.workspace.openTextDocument(link!.targetUri);
+    assert.equal(customer.getText(link!.targetRange), 'id');
+  },
+
+  async 'references'() {
+    const list = await at<vscode.Location[]>('vscode.executeReferenceProvider', INVOICE, 'customer: customer_id');
+    const names = list.map(location => location.uri.path.split('/').at(-1));
+    for (const name of ['event_log.d2', 'customer_vip.d2', 'Invoicing.d2']) assert.ok(names.includes(name), name);
+  },
+
+  async 'hover'() {
+    const [hover] = await at<vscode.Hover[]>('vscode.executeHoverProvider', INVOICE, 'customer: customer_id');
+    const { value } = hover!.contents[0] as vscode.MarkdownString;
+    assert.match(value, /Odběratel zboží/);
+    assert.match(value, /\[Documentation\]\(file:.*customer\.md\)/);
+  },
+
+  async 'code lens'() {
+    const uri = vscode.Uri.file(file('ShopDB/public/tables/customer.d2'));
+    await vscode.window.showTextDocument(uri);
+    const list = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', uri, 10);
+    assert.deepEqual(list.map(lens => lens.command?.title),
+      ['Documentation', 'Diagrams (2)', 'Referenced by (4)', 'JSON schemas']);
+    const { command, arguments: args } = list[0]!.command!;
+    await vscode.commands.executeCommand(command, ...args!);
+    assert.ok(activePath().endsWith('/tables/customer.md'));
+    const references = list[2]!.command!;
+    await vscode.window.showTextDocument(uri);
+    await vscode.commands.executeCommand(references.command, ...references.arguments!);
+  },
+
+  async 'switching between D2 and documentation'() {
+    await vscode.window.showTextDocument(vscode.Uri.file(file(INVOICE)));
+    await vscode.commands.executeCommand('d2PsqlModel.switchDocumentation');
+    assert.ok(activePath().endsWith('/tables/invoice.md'));
+    await vscode.commands.executeCommand('d2PsqlModel.switchDocumentation');
+    assert.ok(activePath().endsWith('/tables/invoice.d2'));
+  },
+
+  async 'go to table'() {
+    const command = vscode.commands.executeCommand('d2PsqlModel.goToTable');
+    await pause(500);
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await command;
+    assert.ok(activePath().endsWith('/tables/catalog_item.d2'));
+  },
+
+  async 'outline'() {
+    const uri = vscode.Uri.file(file(INVOICE));
+    const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
+    assert.deepEqual(symbols.map(symbol => symbol.name), ['invoice', '→ customer', '→ customer', '→ invoice', '→ document']);
+    assert.equal(symbols[0]!.children.length, 13);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+
+};
+
+const changes: Tests = {
   async 'unsaved text has precedence over the disk'() {
     const document = await vscode.workspace.openTextDocument(file(PRODUCT));
     await vscode.window.showTextDocument(document);
@@ -86,9 +175,9 @@ const tests: Record<string, () => Promise<void>> = {
 
   async 'directory renamed outside the editor'() {
     const schemas = file('ShopDB/public/json-schemes');
-    renameSync(schemas, `${schemas}-old`);
+    await rename(schemas, `${schemas}-old`);
     await expectFindings('M401 customer.d2:8', 'M401 customer.d2:8');
-    renameSync(`${schemas}-old`, schemas);
+    await rename(`${schemas}-old`, schemas);
     await expectFindings();
   },
 
@@ -125,7 +214,7 @@ const tests: Record<string, () => Promise<void>> = {
     await expectFindings('M402 customer_status.json:1');
     // Moving reports only the directory, not the files in it.
     const moved = join(workspace, 'moved');
-    renameSync(copy, moved);
+    await rename(copy, moved);
     await waitFor(() => vscode.languages.getDiagnostics()
       .some(([uri, diagnostics]) => diagnostics.length > 0 && uri.path.includes('/moved/')));
     await expectFindings('M402 customer_status.json:1');
@@ -139,6 +228,7 @@ export async function run(): Promise<void> {
   assert.ok(extension);
   await extension.activate();
 
+  const tests = { navigation, changes }[process.env.TEST_GROUP!] ?? { ...navigation, ...changes };
   // The tests share one workspace, so a failed one would break those behind it.
   for (const [name, test] of Object.entries(tests)) {
     try {

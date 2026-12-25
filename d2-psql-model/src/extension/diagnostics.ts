@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { checkModel, parseCheckSettings, type Severity } from '../core/checks';
+import { toRange, toUri } from './convert';
 import type { ModelStore } from './modelStore';
 
 const DELAY_MS = 300;
@@ -41,9 +42,8 @@ export class ModelDiagnostics implements vscode.Disposable {
     for (const { root, model } of this.store.models) {
       const settings = vscode.workspace.getConfiguration('d2PsqlModel', root).get('checks');
       for (const { path, span, message, severity, code } of checkModel(model, parseCheckSettings(settings))) {
-        const uri = vscode.Uri.joinPath(root, path);
-        const range = new vscode.Range(span.line, span.start, span.line, span.end);
-        const diagnostic = new vscode.Diagnostic(range, message, SEVERITY[severity]);
+        const uri = toUri(root, path);
+        const diagnostic = new vscode.Diagnostic(toRange(span), message, SEVERITY[severity]);
         diagnostic.code = code;
         diagnostic.source = 'd2-psql-model';
 
