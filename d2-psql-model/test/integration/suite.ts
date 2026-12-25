@@ -124,6 +124,22 @@ const navigation: Tests = {
     assert.ok(activePath().endsWith('/tables/catalog_item.d2'));
   },
 
+  async 'completion'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/tables/product.d2'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, document.lineAt(document.lineCount - 1).range.end, '\nproduct <-> cat');
+    await vscode.workspace.applyEdit(edit);
+    const end = document.lineAt(document.lineCount - 1).range.end;
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider', document.uri, end);
+    const item = list.items.find(({ label }) => typeof label === 'object' && label.label === 'catalog_item');
+    assert.ok(item);
+    const { inserting } = item.range as { inserting: vscode.Range };
+    assert.equal(document.getText(inserting), 'cat');
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+  },
+
   async 'outline'() {
     const uri = vscode.Uri.file(file(INVOICE));
     const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
