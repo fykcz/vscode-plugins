@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { CHECKS, checkModel, type CheckCode, type CheckSettings } from '../src/core/checks';
+import { CHECKS, checkModel, parseCheckSettings, type CheckCode, type CheckSettings } from '../src/core/checks';
 import { loadModel } from '../src/core/loader';
 import { Model } from '../src/core/model';
+import packageJson from '../package.json';
 import { MODEL_ROOT } from './fixtures';
 
 let original: Model;
@@ -279,5 +280,13 @@ describe('settings', () => {
   });
   test('disabled check', () => {
     expect(check(changes, { M502: 'off' })).toEqual([]);
+  });
+  test('unknown codes and values are ignored', () => {
+    expect(parseCheckSettings({ M001: 'off', M002: 'fatal', M999: 'error', toString: 'off' })).toEqual({ M001: 'off' });
+    expect(parseCheckSettings(undefined)).toEqual({});
+  });
+  test('package.json offers every check with its default severity', () => {
+    const { properties } = packageJson.contributes.configuration.properties['d2PsqlModel.checks'];
+    expect(Object.entries(properties).map(([code, { default: severity }]) => [code, severity])).toEqual(Object.entries(CHECKS));
   });
 });

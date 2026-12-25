@@ -36,6 +36,15 @@ export type CheckCode = keyof typeof CHECKS;
 /** Overrides of the default severity; `off` disables the check. */
 export type CheckSettings = Partial<Record<CheckCode, Severity | 'off'>>;
 
+const SETTING_VALUES: readonly unknown[] = ['error', 'warning', 'information', 'off'];
+
+/** Keeps only known codes with valid values, so that a typo in the settings does not disable anything. */
+export function parseCheckSettings(value: unknown): CheckSettings {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(([code, setting]) => Object.hasOwn(CHECKS, code) && SETTING_VALUES.includes(setting)));
+}
+
 export interface Finding {
   code: CheckCode;
   severity: Severity;

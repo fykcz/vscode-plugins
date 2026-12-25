@@ -1,7 +1,10 @@
-import type { ExtensionContext } from 'vscode';
+import * as vscode from 'vscode';
+import { ModelDiagnostics } from './diagnostics';
+import { ModelStore } from './modelStore';
 
-export function activate(_context: ExtensionContext): void {
-  // Providers are registered here as they are implemented (see SPEC.md, chapter 9).
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const log = vscode.window.createOutputChannel('D2 PostgreSQL Model', { log: true });
+  const store = new ModelStore(log);
+  context.subscriptions.push(log, store, new ModelDiagnostics(store));
+  await store.refresh();
 }
-
-export function deactivate(): void {}

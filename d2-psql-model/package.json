@@ -24,17 +24,285 @@
   "activationEvents": [
     "workspaceContains:**/common/header.d2"
   ],
-  "contributes": {},
+  "contributes": {
+    "configuration": {
+      "title": "D2 PostgreSQL Model",
+      "properties": {
+        "d2PsqlModel.roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "markdownDescription": "Model root directories, absolute or relative to the workspace folder. When empty, models are detected by `common/header.d2`."
+        },
+        "d2PsqlModel.checks": {
+          "type": "object",
+          "default": {},
+          "scope": "resource",
+          "additionalProperties": false,
+          "markdownDescription": "Severity of individual checks, or `off` to disable a check. Checks that are not listed keep their default severity.",
+          "properties": {
+            "M001": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Table name does not match the file name"
+            },
+            "M002": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Import of a file that does not exist"
+            },
+            "M003": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Line that the parser does not understand"
+            },
+            "M004": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Import of `common/header` is missing or is not the first one"
+            },
+            "M101": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Edge target does not exist or is ambiguous"
+            },
+            "M102": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Edge does not start in the table of the file"
+            },
+            "M103": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Edge column does not exist in the source or target table"
+            },
+            "M104": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "`foreign_key` without an edge"
+            },
+            "M105": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Physical edge whose column has no `foreign_key`"
+            },
+            "M106": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Target of `foreign_key` is missing, does not exist or does not match the edge"
+            },
+            "M201": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Table has no documentation"
+            },
+            "M202": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Columns in the documentation differ from D2"
+            },
+            "M203": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Type or nullability in the documentation differs from D2"
+            },
+            "M204": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Targets in section \"Vztahy\" do not match the edges in D2"
+            },
+            "M205": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "View has no section \"Definice pohledu\""
+            },
+            "M301": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Diagram has no documentation, or its section \"Tabulky\" differs from the imports"
+            },
+            "M302": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Table or diagram is missing in the schema README"
+            },
+            "M303": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "`placeholders` is not the last import of a diagram"
+            },
+            "M401": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "`json` / `jsonb` column has no JSON schema or its documentation"
+            },
+            "M402": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Seed columns do not match D2"
+            },
+            "M501": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "warning",
+              "markdownDescription": "Column has neither `null` nor `not null`"
+            },
+            "M502": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "information",
+              "markdownDescription": "Description does not start with a capital letter or ends with a period"
+            }
+          }
+        }
+      }
+    }
+  },
   "scripts": {
     "build": "node esbuild.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package --no-dependencies",
+    "test:integration": "node esbuild.mjs --tests && node out/runner.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/vscode": "~1.100.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",

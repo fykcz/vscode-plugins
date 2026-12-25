@@ -2,6 +2,13 @@
 
 VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/) and documented in Markdown. The full specification (in Czech) is in [SPEC.md](./SPEC.md).
 
+## Settings
+
+- `d2PsqlModel.roots` – model root directories, absolute or relative to the workspace folder. Replaces the detection by `common/header.d2`.
+- `d2PsqlModel.checks` – severity of individual checks, e.g. `{ "M502": "off", "M201": "warning" }`.
+
+The command line ignores these settings and uses the default severities.
+
 ## Command line
 
 ```
@@ -16,10 +23,13 @@ Checks every model found in the directory. Exit codes: `0` no errors (there may 
 ```
 npm install
 npm test
+npm run test:integration
 npm run typecheck
 npm run build
 npm run package
 ```
+
+`test:integration` runs in a real VS Code. It downloads the oldest supported version, or uses the one in the `VSCODE_PATH` environment variable.
 
 - `src/core` – parser, model index and checks; must not import `vscode`.
 - `src/cli` – command line, `check` for CI.
