@@ -49,6 +49,17 @@ test('edge to an unknown table leads to its line', () => {
     .toMatchObject({ broken: true, location: { path: 'ShopDB/public/tables/invoice.d2', span: { line: 32 } } });
 });
 
+test('seed is listed below the edges', () => {
+  const children = find(buildTree(model), 'ShopDB', 'public', 'customer_status').children;
+  expect(children.map(node => node.kind)).toEqual(['incoming', 'seed']);
+  expect(children[1]).toMatchObject({
+    label: 'customer_status.json',
+    location: { path: 'ShopDB/public/seeds/customer_status.json' },
+  });
+  model.removeFile('ShopDB/public/seeds/customer_status.json');
+  expect(find(buildTree(model), 'ShopDB', 'public', 'customer_status').children).toHaveLength(1);
+});
+
 test('identifiers are unique', () => {
   const ids = (nodes: TreeNode[]): string[] => nodes.flatMap(node => [node.id, ...ids(node.children)]);
   const all = ids(buildTree(model));

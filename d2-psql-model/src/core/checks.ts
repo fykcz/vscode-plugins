@@ -27,6 +27,7 @@ export const CHECKS = {
   M303: 'warning',
   M401: 'warning',
   M402: 'warning',
+  M403: 'error',
   M501: 'warning',
   M502: 'information',
 } as const satisfies Record<string, Severity>;
@@ -55,6 +56,9 @@ export interface Finding {
 }
 
 type Report = (code: CheckCode, path: string, span: Span, message: string) => void;
+
+/** Seed file: schema directory and file name; `*.schema.json` describes the format of seeds. */
+const SEED = /^([^/]+\/[^/]+)\/seeds\/((?:(?!\.schema\.json$)[^/])+)\.json$/;
 
 const FILE_START: Span = { line: 0, start: 0, end: 0 };
 
@@ -355,9 +359,11 @@ interface SeedColumn {
 }
 
 function checkSeeds(model: Model, report: Report): void {
+  const duplicates = checkDuplicateSeeds(model, report);
   for (const path of model.paths()) {
-    const match = /^([^/]+\/[^/]+)\/seeds\/([^/]+)\.json$/.exec(path);
-    if (!match || match[2]!.endsWith('.schema')) continue;
+    const match = SEED.exec(path);
+    // The name of a duplicate file does not match any table, there is no need to report that too.
+    if (!match || duplicates.has(path)) continue;
     const table = model.relationAt(`${match[1]}/tables/${match[2]}.d2`)?.table;
     if (!table) {
       report('M402', path, FILE_START, `Table "${match[2]}" does not exist`);
@@ -372,6 +378,25 @@ function checkSeeds(model: Model, report: Report): void {
     }
     checkSeedColumns(table, seed, name => locateSeedColumn(text, name), (span, message) => report('M402', path, span, message));
   }
+}
+
+/** A table can have only one seed. Returns the surplus files. */
+function checkDuplicateSeeds(model: Model, report: Report): Set<string> {
+  const seeds = model.paths().flatMap(path => {
+    const match = SEED.exec(path);
+    const table = match && readSeed(model.text(path)!)?.name;
+    return typeof table === 'string' ? [{ path, schema: match![1]!, file: match![2]!, table }] : [];
+  });
+  const duplicates = new Set<string>();
+  for (const { path, schema, file, table } of seeds) {
+    const others = seeds.filter(seed => seed.path !== path && seed.schema === schema && seed.table === table);
+    // The file named after the table is the right one.
+    if (others.length === 0 || file === table) continue;
+    duplicates.add(path);
+    report('M403', path, locateName(model.text(path)!, table, 0) ?? FILE_START,
+      `Table "${table}" has more than one seed: ${others.map(seed => posix.basename(seed.path)).join(', ')}`);
+  }
+  return duplicates;
 }
 
 function checkSeedColumns(
@@ -405,10 +430,15 @@ function checkSeedColumns(
 }
 
 function readSeedColumns(text: string): SeedColumn[] | undefined {
+  const list = readSeed(text)?.schema?.columns;
+  const valid = Array.isArray(list) && list.every(column => typeof column?.name === 'string');
+  return valid ? list : undefined;
+}
+
+/** Returns the `table` object of the seed, or undefined when the file is not valid JSON. */
+function readSeed(text: string): { name?: unknown; schema?: { columns?: unknown } } | undefined {
   try {
-    const list: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))?.table?.schema?.columns;
-    const valid = Array.isArray(list) && list.every(column => typeof column?.name === 'string');
-    return valid ? list : undefined;
+    return JSON.parse(text.replace(/^\uFEFF/, ''))?.table ?? undefined;
   } catch {
     return undefined;
   }
@@ -418,16 +448,23 @@ function readSeedColumns(text: string): SeedColumn[] | undefined {
 function locateSeedColumn(text: string, name: string): Span {
   const lines = text.split(/\r\n|\r|\n/);
   const list = Math.max(0, lines.findIndex(line => line.includes('"columns"')));
-  const pattern = /"name"\s*:\s*"([^"]*)"/g;
-  for (let line = list; name !== '' && line < lines.length; line++) {
-    for (const match of lines[line]!.matchAll(pattern)) {
+  const found = name === '' ? undefined : locateName(text, name, list);
+  if (found) return found;
+  const start = Math.max(0, lines[list]!.indexOf('"columns"'));
+  return { line: list, start, end: Math.min(lines[list]!.length, start + '"columns"'.length) };
+}
+
+/** Finds the value of `"name": "…"` in the JSON text. */
+function locateName(text: string, name: string, fromLine: number): Span | undefined {
+  const lines = text.split(/\r\n|\r|\n/);
+  for (let line = fromLine; line < lines.length; line++) {
+    for (const match of lines[line]!.matchAll(/"name"\s*:\s*"([^"]*)"/g)) {
       if (match[1] !== name) continue;
       const start = match.index + match[0].length - 1 - name.length;
       return { line, start, end: start + name.length };
     }
   }
-  const start = Math.max(0, lines[list]!.indexOf('"columns"'));
-  return { line: list, start, end: Math.min(lines[list]!.length, start + '"columns"'.length) };
+  return undefined;
 }
 
 // --- Helpers

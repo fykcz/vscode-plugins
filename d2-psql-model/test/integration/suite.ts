@@ -179,6 +179,14 @@ const treeTests: Tests = {
     assert.ok(activePath().endsWith('/documents/tables/document.d2'));
   },
 
+  async 'click on a seed opens its file'() {
+    const { command, arguments: args } = tree.getTreeItem(
+      element('ShopDB', 'public', 'customer_status', 'customer_status.json')).command!;
+    await vscode.commands.executeCommand(command, ...args!);
+    await waitFor(() => activePath().endsWith('/seeds/customer_status.json'));
+    assert.ok(activePath().endsWith('/seeds/customer_status.json'));
+  },
+
   async 'context menu'() {
     const context = (...path: string[]) => tree.getTreeItem(element(...path)).contextValue;
     assert.equal(context('ShopDB', 'public', 'invoice'), 'item documentation diagrams');
@@ -239,7 +247,7 @@ const external: Tests = {
     const ofKind = (...kinds: string[]) => all.filter(item => kinds.includes(item.node?.kind ?? ''));
     const relations = ofKind('table', 'view');
     console.log(`  tree: ${relations.length} tables and views, ${ofKind('diagram').length} diagrams, `
-      + `${ofKind('outgoing').length} outgoing and ${ofKind('incoming').length} incoming edges`);
+      + `${ofKind('outgoing').length} outgoing and ${ofKind('incoming').length} incoming edges, ${ofKind('seed').length} seeds`);
     assert.equal(new Set(all.map(item => item.id)).size, all.length);
     assert.ok(all.every(item => !item.node?.broken));
 

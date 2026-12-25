@@ -244,6 +244,20 @@ const cases: Record<CheckCode, Case> = {
       ['data are not checked', { [SEED]: [['"name": "Nový"', '"title": "Nový"']] }],
     ],
   },
+  M403: {
+    bad: [
+      ['second seed', { 'ShopDB/public/seeds/customer_status_2.json': '{"table": {"name": "customer_status"}}' }, ['M403 customer_status']],
+      ['no file named after the table', {
+        [SEED]: null,
+        'ShopDB/public/seeds/a.json': '{"table": {"name": "customer_status"}}',
+        'ShopDB/public/seeds/b.json': '{"table": {"name": "customer_status"}}',
+      }, ['M403 customer_status', 'M403 customer_status']],
+    ],
+    good: [['same table name in another schema', {
+      'ShopDB/documents/seeds/document.json': '{"table": {"name": "customer_status", "schema": {"columns": ['
+        + '{"name": "id", "type": "uuid", "required": true}, {"name": "file_name", "type": "varchar(255)", "required": true}]}}}',
+    }]],
+  },
   M501: {
     bad: [['column', { [`${T}/product.d2`]: [['weight: double precision {constraint: [null]}', 'weight: double precision']], [`${T}/product.md`]: [['| double precision | null |', '| double precision | |']] }, ['M501 weight']]],
     good: [['computed column', { [`${T}/product.d2`]: [['{constraint: [null]}', '{constraint: [computed: a, b]}']], [`${T}/product.md`]: [['| double precision | null |', '| double precision | computed |']] }]],

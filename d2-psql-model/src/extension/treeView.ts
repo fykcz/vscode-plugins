@@ -8,7 +8,8 @@ import type { ModelStore } from './modelStore';
 
 const REFRESH_DELAY_MS = 300;
 
-const ICONS: Record<TreeNodeKind | 'model', string> = {
+/** Built-in icons. VS Code has no leaf for the seed, which has its own files. */
+const ICONS: Record<Exclude<TreeNodeKind, 'seed'> | 'model', string> = {
   model: 'root-folder',
   database: 'database',
   schema: 'symbol-namespace',
@@ -41,7 +42,7 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
   private timer: NodeJS.Timeout | undefined;
   private readonly subscriptions: vscode.Disposable[];
 
-  constructor(private readonly store: ModelStore) {
+  constructor(private readonly store: ModelStore, private readonly extensionUri: vscode.Uri) {
     this.view = vscode.window.createTreeView('d2PsqlModel.tree', { treeDataProvider: this, showCollapseAll: true });
     this.subscriptions = [
       this.changed,
@@ -72,7 +73,7 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
     const label = node?.label ?? vscode.workspace.asRelativePath(root);
     const item = new vscode.TreeItem(label, collapsibleState(node, children, this.filter !== ''));
     item.id = id;
-    item.iconPath = new vscode.ThemeIcon(node?.broken ? 'warning' : ICONS[node?.kind ?? 'model']);
+    item.iconPath = this.icon(node);
     item.description = node?.description;
     item.tooltip = node?.tooltip;
     if (node?.location) {
@@ -91,6 +92,14 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
       item.contextValue = ['item', ...flags.filter(Boolean)].join(' ');
     }
     return item;
+  }
+
+  private icon(node: TreeNode | undefined): vscode.TreeItem['iconPath'] {
+    if (node?.kind === 'seed') {
+      const file = (theme: string) => vscode.Uri.joinPath(this.extensionUri, 'media', `seed-${theme}.svg`);
+      return { light: file('light'), dark: file('dark') };
+    }
+    return new vscode.ThemeIcon(node?.broken ? 'warning' : ICONS[node?.kind ?? 'model']);
   }
 
   dispose(): void {

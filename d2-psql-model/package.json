@@ -368,6 +368,17 @@
               "default": "warning",
               "markdownDescription": "Seed columns do not match D2"
             },
+            "M403": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "off"
+              ],
+              "default": "error",
+              "markdownDescription": "Table has more than one seed"
+            },
             "M501": {
               "type": "string",
               "enum": [

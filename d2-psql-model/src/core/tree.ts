@@ -1,8 +1,10 @@
+import { posix } from 'node:path';
 import type { Edge } from './d2';
 import type { Diagram, Model, Relation, Schema } from './model';
-import { diagramLocation, relationLocation, type Location } from './navigation';
+import { diagramLocation, relatedFiles, relationLocation, type Location } from './navigation';
 
-export type TreeNodeKind = 'database' | 'schema' | 'diagrams' | 'diagram' | 'table' | 'view' | 'outgoing' | 'incoming';
+export type TreeNodeKind =
+  'database' | 'schema' | 'diagrams' | 'diagram' | 'table' | 'view' | 'outgoing' | 'incoming' | 'seed';
 
 export interface TreeNode {
   /** Unique within the model and stable between updates. */
@@ -13,7 +15,7 @@ export interface TreeNode {
   tooltip?: string;
   /** Place to open. An edge leads to the table at its other end. */
   location?: Location;
-  /** The table or diagram shown by the node; missing for edges and groups. */
+  /** The table or diagram shown by the node; missing for edges, seeds and groups. */
   item?: Relation | Diagram;
   /** The edge leads to a table that does not exist. */
   broken?: boolean;
@@ -21,7 +23,7 @@ export interface TreeNode {
 }
 
 /**
- * Database → schema → diagrams, tables and views → edges.
+ * Database → schema → diagrams, tables and views → edges and the seed.
  * The filter keeps tables, views and diagrams whose name contains the text.
  */
 export function buildTree(model: Model, filter = ''): TreeNode[] {
@@ -79,6 +81,15 @@ function relationNode(model: Model, relation: Relation): TreeNode {
     label: qualifiedName(source, relation),
     location: relationLocation(source),
   }));
+  const { seed } = relatedFiles(model, relation);
+  const seeds: TreeNode[] = seed === undefined ? [] : [{
+    id: `${relation.path}#seed`,
+    kind: 'seed',
+    label: posix.basename(seed),
+    description: 'seed',
+    location: { path: seed, span: { line: 0, start: 0, end: 0 } },
+    children: [],
+  }];
   return {
     id: relation.path,
     kind: relation.kind,
@@ -86,7 +97,7 @@ function relationNode(model: Model, relation: Relation): TreeNode {
     tooltip: relation.table?.description?.text,
     location: relationLocation(relation),
     item: relation,
-    children: [...outgoing, ...incoming],
+    children: [...outgoing, ...incoming, ...seeds],
   };
 }
 

@@ -34,7 +34,7 @@ Mimo rozsah: vlastní zvýrazňování syntaxe a obecný náhled D2 (zajišťuje
     diagrams/<Diagram>.d2 + <Diagram>.md
     diagrams/images/*.png                  (generuje CI, ignorovat)
     json-schemes/<tabulka>.<sloupec>.schema.json + .md   (nepovinné)
-    seeds/<tabulka>.json                   (nepovinné)
+    seeds/<tabulka>.json                   (nepovinné, nejvýš jeden na tabulku)
 ```
 
 Kořen modelu je adresář, který obsahuje `common/header.d2` a aspoň jeden adresář `<databáze>/<schéma>/tables`. Může být kdekoli ve workspace a může jich být víc. Nastavení `d2PsqlModel.roots` detekci přepíše.
@@ -162,7 +162,7 @@ Funguje v D2 souborech modelu:
 
 ### 5.2 Strom modelu
 
-Panel v postranní liště: databáze → schéma → tabulky a pohledy, podle abecedy, pohledy s vlastní ikonou. Pod tabulkou odchozí a příchozí vazby. Klik otevře D2, z kontextové nabídky dokumentace a diagramy, ve kterých je tabulka zobrazená. Strom sleduje aktivní editor a jde filtrovat podle názvu.
+Panel v postranní liště: databáze → schéma → tabulky a pohledy, podle abecedy, pohledy s vlastní ikonou. Pod tabulkou odchozí a příchozí vazby a pod nimi seed, pokud ho tabulka má. Klik otevře D2, u seedu soubor se seed daty, z kontextové nabídky dokumentace a diagramy, ve kterých je tabulka zobrazená. Strom sleduje aktivní editor a jde filtrovat podle názvu.
 
 Diagramy jsou ve stromu, v každém kořeni schématu, v adresáři `diagrams`, otevírají se příkazem „Přejít na diagram“ nebo od tabulky.
 
@@ -192,6 +192,7 @@ Výsledky jsou v panelu Problems, u konkrétního řádku. Aktualizují se při 
 | `M303` | `placeholders` není v diagramu posledním importem                                     | varování  |
 | `M401` | Sloupec `json` / `jsonb` nemá JSON schéma nebo jeho dokumentaci                       | varování  |
 | `M402` | Sloupce v seedu neodpovídají D2                                                       | varování  |
+| `M403` | Tabulka má víc než jeden seed (stejné `table.name` ve více souborech schématu)        | chyba     |
 | `M501` | Sloupec nemá `null` ani `not null` (mimo indexy, `hypertable` a sloupce s `computed`) | varování  |
 | `M502` | Popis nezačíná velkým písmenem nebo končí tečkou                                      | informace |
 
@@ -265,7 +266,7 @@ Verze 1 je hotová, když:
 
 1. Testy projdou a `.vsix` jde nainstalovat.
 2. Navigace, strom i kontrola fungují na skutečném modelu (cca 155 tabulek a pohledů, 36 diagramů).
-3. Na skutečném modelu nevzniknou falešné nálezy. Kontroly `M001`, `M002`, `M101`–`M106`, `M201`–`M205`, `M301`–`M303`, `M401`, `M501` a `M502` na něm mají při zadání **nula nálezů** (ověřeno skriptem 25. 12. 2026). Pokud některá něco ohlásí, je nejdřív podezřelý parser. Kontrola `M004` byla doplněna při vývoji a má na něm také nula nálezů. U ostatních kontrol výchozí stav změřený není.
+3. Na skutečném modelu nevzniknou falešné nálezy. Kontroly `M001`, `M002`, `M101`–`M106`, `M201`–`M205`, `M301`–`M303`, `M401`, `M501` a `M502` na něm mají při zadání **nula nálezů** (ověřeno skriptem 25. 12. 2026). Pokud některá něco ohlásí, je nejdřív podezřelý parser. Kontroly `M004` a `M403` byly doplněny při vývoji a mají na něm také nula nálezů. U ostatních kontrol výchozí stav změřený není.
 4. Načtení celého modelu trvá do 1 sekundy, kontrola po úpravě souboru do 200 ms.
 
 ## 9. Doporučený postup
