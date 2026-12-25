@@ -2,11 +2,11 @@
   "name": "d2-psql-model",
   "displayName": "D2 PostgreSQL Model",
   "description": "Navigation and consistency checks for PostgreSQL data models written in D2 and documented in Markdown.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "media/icon.png",
   "publisher": "fykcz",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/fykcz/vscode-plugins.git",

@@ -280,5 +280,5 @@ Verze 1 je hotová, když:
 ## 10. Otevřené otázky
 
 - **YAML hlavička v MD:** má smysl jen pro údaje, které nejde odvodit, hlavně `status: planned | active | deprecated`. Rozhodnout podle zkušenosti s verzí 1.
-- **Distribuce:** jen lokální `.vsix`, nebo Marketplace? Podle toho zvolit `publisher` a licenci.
+- **Distribuce:** `.vsix` v GitHub Releases, `publisher` je `fykcz`, licence PolyForm Perimeter 1.0.0. Zbývá rozhodnout, zda i Marketplace.
 - **Úroveň VS Code** (`engines.vscode`), kterou je potřeba podporovat.

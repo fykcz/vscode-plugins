@@ -44,3 +44,7 @@ npm run package
 - `src/cli` – command line, `check` for CI.
 - `src/extension` – VS Code integration.
 - `test/fixtures/model` – made-up model used by the tests.
+
+## License
+
+[PolyForm Perimeter 1.0.0](./LICENSE). You may use the extension for any purpose, including commercial work, but you may not provide others with a product that competes with it. The license text is authoritative.
