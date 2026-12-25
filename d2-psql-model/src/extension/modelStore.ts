@@ -165,14 +165,21 @@ export class ModelStore implements vscode.Disposable {
     }
     const text = await readFile(uri.fsPath, 'utf8').catch(() => undefined);
     // The document may have been opened or the models reloaded in the meantime.
-    if (this.locate(uri)?.model !== file.model || this.isOpen(uri)) return;
+    if (this.locate(uri)?.model !== file.model) return;
+    const document = this.findOpen(uri);
+    if (document) {
+      // VS Code keeps documents open for a while after their editors are closed, even when the file is
+      // deleted. The text has to return to the model when such a file appears again.
+      if (text !== undefined) this.useDocument(document);
+      return;
+    }
     if (text === undefined) file.model.removeFile(file.path);
     else file.model.setFile(file.path, text);
     this.changed.fire();
   }
 
-  private isOpen(uri: vscode.Uri): boolean {
-    return vscode.workspace.textDocuments.some(document => !document.isClosed && document.uri.fsPath === uri.fsPath);
+  private findOpen(uri: vscode.Uri): vscode.TextDocument | undefined {
+    return vscode.workspace.textDocuments.find(document => !document.isClosed && document.uri.fsPath === uri.fsPath);
   }
 
   private useDocument(document: vscode.TextDocument): void {

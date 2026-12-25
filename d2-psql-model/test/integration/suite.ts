@@ -364,6 +364,26 @@ const changes: Tests = {
     await expectFindings();
   },
 
+  async 'quick fix of the documentation'() {
+    const path = 'ShopDB/public/tables/product.md';
+    const restore = replaceOnDisk(path, '| varchar(20) | not null |', '| varchar(30) | null |');
+    await expectFindings('M203 product.md:12', 'M203 product.md:12');
+    const document = await vscode.workspace.openTextDocument(file(path));
+    const [diagnostic] = vscode.languages.getDiagnostics(document.uri);
+    const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider', document.uri, diagnostic!.range, vscode.CodeActionKind.QuickFix.value);
+    const action = actions.find(({ title }) => title.includes('Sloupce'));
+    assert.ok(action?.edit);
+    await vscode.workspace.applyEdit(action.edit);
+    assert.match(document.getText(), /\| code \| varchar\(20\) \| not null \|/);
+    await expectFindings();
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    restore();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await expectFindings();
+  },
+
   async 'file changed outside the editor'() {
     const restore = replaceOnDisk(PRODUCT, 'product: {', 'products: {');
     await expectFindings('M001 product.d2:3');

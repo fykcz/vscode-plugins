@@ -206,7 +206,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 - **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění.
-- **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají.
+- **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají. Popis nového řádku je komentář z D2, u `id`, auditních sloupců a indexů bez komentáře ustálený text. Sloupec přejmenovaný v D2 se pozná podle stejné pozice a typu a popis si ponechá. V omezeních se mění jen `null` / `not null`.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
 - **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje. Klik na tabulku ukáže její okolí, dvojklik otevře její D2. Náhled zobrazuje i neuložené změny.
 - **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů: tabulek, na které odkazuje, a tabulek, které odkazují na ni.

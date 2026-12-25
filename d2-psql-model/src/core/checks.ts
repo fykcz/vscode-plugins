@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import type { Row, Span, Table } from './d2';
+import { documentedNullability, normalizeType } from './documentation';
 import { findLinks, findSection, plainText, type MdFile, type MdLink, type MdSection } from './markdown';
 import { importPath, isLogical, resolvePath, type Diagram, type Model, type Relation } from './model';
 
@@ -491,16 +492,6 @@ function listedLinks(section: MdSection | undefined, mdPath: string): Map<string
   const cells = section?.tables[0]?.rows.flatMap(row => row.cells[0] ?? []);
   const links = (cells ?? section?.text ?? []).flatMap(token => findLinks(token)[0] ?? []);
   return new Map(links.map(link => [resolvePath(mdPath, link.target), link]));
-}
-
-/** Whitespace around punctuation has no meaning: `numeric(10,2)` equals `numeric(10, 2)`. */
-function normalizeType(type: string): string {
-  return type.replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim();
-}
-
-function documentedNullability(constraints: string): 'null' | 'not null' | undefined {
-  const items = constraints.split(/[,;]/).map(item => plainText(item.trim()).toLowerCase());
-  return items.includes('not null') ? 'not null' : items.includes('null') ? 'null' : undefined;
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
