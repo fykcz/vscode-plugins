@@ -18,7 +18,7 @@ Mimo rozsah: vlastní zvýrazňování syntaxe a obecný náhled D2 (zajišťuje
 - **Do modelu se nepřidávají technické značky.** Žádný atribut `link` v D2 a žádné technické komentáře v D2. Komentáře v D2 jsou popisy tabulek a sloupců, rozšíření je tak čte.
 - **YAML hlavička v MD se zatím nepoužívá.** Viz otevřené otázky.
 - **Diagram je samostatná vizualizace** vazeb mezi vyjmenovanými tabulkami. Tabulky nevlastní ani netřídí: tabulka může být v libovolném počtu diagramů i v žádném. Jediné zařazení tabulky je databáze a schéma.
-- **První verze soubory modelu jen čte.** Mění je až funkce verze 2, vždy na výslovný příkaz.
+- **První verze soubory modelu jen čte.** Mění je až funkce verze 1.1, vždy na výslovný příkaz.
 - **Žádná data z reálných modelů v tomto repozitáři.** Testy používají malý vymyšlený model. Skutečný model slouží jen k ruční kontrole, jen ke čtení, a jeho názvy, obsah ani cesty se sem nezapisují.
 
 ## 3. Struktura modelu
@@ -146,7 +146,7 @@ Dokumentace diagramu (`<Diagram>.md`) má v kapitole `## Tabulky` seznam všech 
 
 Sloupec Omezení má v MD jiný zápis než v D2. Porovnává se jen `null` / `not null`.
 
-## 5. Verze 1
+## 5. Verze 1.0
 
 ### 5.1 Navigace
 
@@ -202,7 +202,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 ## 6. Další verze
 
-## 6.1 Verze 2
+## 6.1 Verze 1.1
 
 - **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Spouští se z kontextové nabídky schématu nebo příkazem, zadává se název a krátký popis. V README se zařadí podle abecedy, do diagramů se nezařazuje. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá. Pohled má jen `id` a v definici SQL `-- TODO`. S prvním souborem se smaže `.gitkeep`.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění. Spouští se klávesou F2 na názvu v D2 nebo z kontextové nabídky stromu. Přejmenuje i seed a JSON schémata včetně odkazů. Výskyty ve zpětných apostrofech nemění, po přejmenování zobrazí seznam souborů MD, kde zůstaly. Komentáře v D2 nemění.
@@ -211,7 +211,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje. Klik na tabulku ukáže její okolí, dvojklik otevře její D2. Náhled zobrazuje i neuložené změny.
 - **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů: tabulek, na které odkazuje, a tabulek, které odkazují na ni.
 
-## 6.2 Verze 3
+## 6.2 Verze 1.2
 
 - **Formulář na vytváření/editaci tabulek:** editaci tabulky umožnit i pomocí formuláře.
   
@@ -249,11 +249,11 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - Dvě oddělené části:
   - `src/core` — parser, index modelu, kontroly. **Nesmí importovat `vscode`**, používá ho i příkazová řádka.
   - `src/extension` — napojení na VS Code.
-- **Vlastní parser** podmnožiny D2 z kapitoly 4. `d2` CLI není pro verzi 1 potřeba. Parser vrací pozice (řádek, sloupec) a na neznámém řádku nespadne, jen ho ohlásí jako `M003`.
+- **Vlastní parser** podmnožiny D2 z kapitoly 4. `d2` CLI není pro verzi 1.0 potřeba. Parser vrací pozice (řádek, sloupec) a na neznámém řádku nespadne, jen ho ohlásí jako `M003`.
 - **Index v paměti:** po startu se načte celý model, při změně jen dotčený soubor. Z odchozích vazeb index průběžně sestavuje i obrácený směr (příchozí vazby). Neuložený obsah editoru má přednost před diskem.
 - **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`.
 - Jazyk `d2` registruje rozšíření `terrastruct.d2`. Nedeklarovat ho znovu; poskytovatele registrovat podle cesty (`**/*.d2`), aby fungovaly i bez něj.
-- Na Windows musí `d2` dostat absolutní cestu s dopřednými lomítky (`C:/…`), jinak selže import `../` (verze 2).
+- Na Windows musí `d2` dostat absolutní cestu s dopřednými lomítky (`C:/…`), jinak selže import `../` (verze 1.1).
 - Texty rozhraní jsou v angličtině.
 
 ## 8. Testy a převzetí
@@ -262,7 +262,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - Každá kontrola má test, který nález vyvolá, a test, kdy nález být nemá.
 - Test s konci řádků CRLF i LF.
 
-Verze 1 je hotová, když:
+Verze 1.0 je hotová, když:
 
 1. Testy projdou a `.vsix` jde nainstalovat.
 2. Navigace, strom i kontrola fungují na skutečném modelu (cca 155 tabulek a pohledů, 36 diagramů).
