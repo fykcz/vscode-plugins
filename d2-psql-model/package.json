@@ -18,6 +18,9 @@
     "Other"
   ],
   "main": "./dist/extension.js",
+  "bin": {
+    "d2-psql-model": "./dist/cli.js"
+  },
   "activationEvents": [
     "workspaceContains:**/common/header.d2"
   ],

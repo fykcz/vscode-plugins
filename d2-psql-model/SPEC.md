@@ -175,6 +175,7 @@ Výsledky jsou v panelu Problems, u konkrétního řádku. Aktualizují se při 
 | `M001` | Název tabulky neodpovídá názvu souboru                                                | chyba     |
 | `M002` | Import vede na neexistující soubor                                                    | chyba     |
 | `M003` | Řádek, kterému parser nerozumí                                                        | varování  |
+| `M004` | Import `common/header` chybí, nebo není první (platí i pro diagramy)                  | chyba     |
 | `M101` | Cíl vazby neexistuje nebo není jednoznačný                                            | chyba     |
 | `M102` | Vazba nezačíná v tabulce daného souboru                                               | chyba     |
 | `M103` | Sloupec vazby neexistuje ve zdrojové nebo cílové tabulce                              | chyba     |
@@ -264,7 +265,7 @@ Verze 1 je hotová, když:
 
 1. Testy projdou a `.vsix` jde nainstalovat.
 2. Navigace, strom i kontrola fungují na skutečném modelu (cca 155 tabulek a pohledů, 36 diagramů).
-3. Na skutečném modelu nevzniknou falešné nálezy. Kontroly `M001`, `M002`, `M101`–`M106`, `M201`–`M205`, `M301`–`M303`, `M401`, `M501` a `M502` na něm mají při zadání **nula nálezů** (ověřeno skriptem 25. 12. 2026). Pokud některá něco ohlásí, je nejdřív podezřelý parser. U ostatních kontrol výchozí stav změřený není.
+3. Na skutečném modelu nevzniknou falešné nálezy. Kontroly `M001`, `M002`, `M101`–`M106`, `M201`–`M205`, `M301`–`M303`, `M401`, `M501` a `M502` na něm mají při zadání **nula nálezů** (ověřeno skriptem 25. 12. 2026). Pokud některá něco ohlásí, je nejdřív podezřelý parser. Kontrola `M004` byla doplněna při vývoji a má na něm také nula nálezů. U ostatních kontrol výchozí stav změřený není.
 4. Načtení celého modelu trvá do 1 sekundy, kontrola po úpravě souboru do 200 ms.
 
 ## 9. Doporučený postup
