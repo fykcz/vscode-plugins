@@ -100,6 +100,10 @@
       {
         "command": "d2PsqlModel.tree.preview",
         "title": "Open Preview"
+      },
+      {
+        "command": "d2PsqlModel.tree.rename",
+        "title": "Rename..."
       }
     ],
     "menus": {
@@ -139,6 +143,10 @@
         {
           "command": "d2PsqlModel.newView",
           "when": "d2PsqlModel.hasModel"
+        },
+        {
+          "command": "d2PsqlModel.tree.rename",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -178,6 +186,11 @@
           "command": "d2PsqlModel.newView",
           "when": "view == d2PsqlModel.tree && viewItem == schema",
           "group": "2_new@2"
+        },
+        {
+          "command": "d2PsqlModel.tree.rename",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view)\\b/",
+          "group": "3_rename@1"
         }
       ],
       "editor/title": [

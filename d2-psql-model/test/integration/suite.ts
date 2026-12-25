@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { applyCreation } from '../../src/extension/creation';
@@ -402,6 +402,50 @@ const changes: Tests = {
     }
     writeFileSync(readme, original);
     await expectFindings();
+  },
+
+  async 'rename a table there and back'() {
+    const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter(path => /\.\w+$/.test(path)).sort().map(path => [path, readFileSync(file(path), 'utf8')]));
+    const original = snapshot();
+    const confirm = async (from: string, to: string) => {
+      await waitFor(() => tree.getChildren().length > 0 && !!store.models[0]!.model.relationAt(`ShopDB/public/tables/${from}.d2`));
+      await pause(500);
+      const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('ShopDB', 'public', from), to);
+      await pause(1500);
+      assert.ok(existsSync(file(`ShopDB/public/tables/${from}.d2`)), 'Nothing changes before the preview is confirmed');
+      await vscode.commands.executeCommand('refactorPreview.apply');
+      await running;
+      await waitFor(() => existsSync(file(`ShopDB/public/tables/${to}.d2`)));
+    };
+
+    await confirm('customer', 'client');
+    // The list of remaining mentions opens over the renamed table.
+    await waitFor(() => activePath().endsWith('/tables/client.d2'));
+    assert.ok(activePath().endsWith('/tables/client.d2'));
+    await expectFindings();
+    await waitFor(() => vscode.workspace.textDocuments.every(document => !document.isDirty));
+    const renamed = snapshot();
+    assert.equal(Object.keys(renamed).filter(path => /customer\.(d2|md|settings)/.test(path)).length, 0);
+    assert.match(renamed[join('LogDB', 'public', 'tables', 'event_log.d2')]!, /event_log <-> client:/);
+
+    // `client` is mentioned nowhere else, so the preview has nothing to confirm and still has to appear.
+    await confirm('client', 'customer');
+    await expectFindings();
+    await waitFor(() => JSON.stringify(snapshot()) === JSON.stringify(original));
+    assert.deepEqual(snapshot(), original);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+
+  async 'rename with F2'() {
+    const range = await at<{ range: vscode.Range; placeholder: string }>('vscode.prepareRename', INVOICE, 'customer: customer_id');
+    assert.equal(range.placeholder, 'customer');
+    const document = await vscode.workspace.openTextDocument(file(INVOICE));
+    const rename = (name: string) => vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider', document.uri, range.range.start, name);
+    assert.ok((await rename('client')).entries().length > 5);
+    await assert.rejects(Promise.resolve(rename('product')), /already exists/);
+    await assert.rejects(at('vscode.prepareRename', INVOICE, 'due_date'));
   },
 
   async 'quick fix of the documentation'() {
