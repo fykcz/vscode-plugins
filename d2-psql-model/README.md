@@ -7,7 +7,8 @@ VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/
 - **Go to Definition** from diagram imports, edge targets, edge columns and `table.column` in constraints.
 - **Find All References** to a table: edges, constraints and diagram imports.
 - **Hover** over tables and columns, **CodeLens** above a table, **Outline** of a table.
-- Commands **D2 Model: Go to Table...** and **D2 Model: Switch Between D2 and Documentation**.
+- **D2 Model** view in the side bar: databases, schemas, tables, views, diagrams and edges in both directions. It follows the active editor and can be filtered by name.
+- Commands **D2 Model: Go to Table...**, **D2 Model: Go to Diagram...** and **D2 Model: Switch Between D2 and Documentation**.
 - **Checks** `M001`–`M502` in the Problems panel, see [SPEC.md](./SPEC.md), chapter 5.3.
 
 ## Settings

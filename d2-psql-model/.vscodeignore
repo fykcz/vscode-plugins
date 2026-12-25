@@ -1,4 +1,5 @@
 **
 !dist/*.js
+!media/*.svg
 !package.json
 !README.md

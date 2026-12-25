@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
-import { counterpart, relationLocation } from '../core/navigation';
+import type { Model } from '../core/model';
+import { counterpart, diagramLocation, relationLocation, type Location } from '../core/navigation';
 import { toRange, toUri } from './convert';
 import type { ModelStore } from './modelStore';
 
@@ -9,28 +10,49 @@ export const OPEN_FILES = 'd2PsqlModel.openFiles';
 
 export function registerCommands(store: ModelStore): vscode.Disposable {
   return vscode.Disposable.from(
-    vscode.commands.registerCommand('d2PsqlModel.goToTable', () => goToTable(store)),
+    vscode.commands.registerCommand('d2PsqlModel.goToTable', () =>
+      goTo(store, 'Table or view name, or a part of its description', model => model.relations.map(relation => ({
+        ...relation,
+        icon: relation.kind === 'view' ? 'eye' : 'table',
+        detail: relation.table?.description?.text,
+        location: relationLocation(relation),
+      })))),
+    vscode.commands.registerCommand('d2PsqlModel.goToDiagram', () =>
+      goTo(store, 'Diagram name', model => model.diagrams.map(diagram => ({
+        ...diagram,
+        icon: 'type-hierarchy',
+        location: diagramLocation(diagram),
+      })))),
     vscode.commands.registerCommand('d2PsqlModel.switchDocumentation', () => switchDocumentation(store)),
     vscode.commands.registerCommand(OPEN_FILES, openFiles),
   );
 }
 
-async function goToTable(store: ModelStore): Promise<void> {
-  const items = store.models.flatMap(({ root, model }) => model.relations.map(relation => {
-    const schema = `${relation.database}/${relation.schema}`;
+interface Choice {
+  name: string;
+  database: string;
+  schema: string;
+  icon: string;
+  detail?: string;
+  location: Location;
+}
+
+async function goTo(store: ModelStore, placeHolder: string, choices: (model: Model) => Choice[]): Promise<void> {
+  const items = store.models.flatMap(({ root, model }) => choices(model).map(choice => {
+    const schema = `${choice.database}/${choice.schema}`;
     return {
-      label: relation.name,
+      label: choice.name,
       description: store.models.length > 1 ? `${schema} (${vscode.workspace.asRelativePath(root)})` : schema,
-      detail: relation.table?.description?.text,
-      iconPath: new vscode.ThemeIcon(relation.kind === 'view' ? 'eye' : 'table'),
+      detail: choice.detail,
+      iconPath: new vscode.ThemeIcon(choice.icon),
       root,
-      location: relationLocation(relation),
+      location: choice.location,
     };
   }));
   items.sort((a, b) => a.label.localeCompare(b.label) || a.description.localeCompare(b.description));
 
   const picked = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Table or view name, or a part of its description',
+    placeHolder,
     matchOnDescription: true,
     matchOnDetail: true,
   });

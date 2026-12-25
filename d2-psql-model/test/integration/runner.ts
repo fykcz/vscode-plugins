@@ -5,14 +5,15 @@ import { runTests } from '@vscode/test-electron';
 
 /**
  * Runs the suite in a real VS Code with its own profile and a temporary copy of the made-up model.
- * TEST_GROUP selects a part of the suite: "navigation" or "changes".
+ * TEST_GROUP selects a part of the suite: "navigation", "tree", "changes", or "external", which checks
+ * a temporary copy of the model in MODEL_PATH.
  * VSCODE_PATH selects an installed VS Code; otherwise the oldest supported version is downloaded.
  */
 const project = join(import.meta.dirname, '..');
 const temporary = mkdtempSync(join(tmpdir(), 'd2-psql-model-'));
 const workspace = join(temporary, 'workspace');
 mkdirSync(workspace);
-cpSync(join(project, 'test', 'fixtures', 'model'), join(workspace, 'docs', 'model'), { recursive: true });
+cpSync(process.env.MODEL_PATH ?? join(project, 'test', 'fixtures', 'model'), join(workspace, 'docs', 'model'), { recursive: true });
 
 try {
   await runTests({

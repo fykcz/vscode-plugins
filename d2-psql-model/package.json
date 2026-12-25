@@ -25,6 +25,25 @@
     "workspaceContains:**/common/header.d2"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "d2PsqlModel",
+          "title": "D2 Model",
+          "icon": "media/model.svg"
+        }
+      ]
+    },
+    "views": {
+      "d2PsqlModel": [
+        {
+          "id": "d2PsqlModel.tree",
+          "name": "Tables",
+          "when": "d2PsqlModel.hasModel",
+          "icon": "media/model.svg"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "d2PsqlModel.goToTable",
@@ -32,9 +51,34 @@
         "category": "D2 Model"
       },
       {
+        "command": "d2PsqlModel.goToDiagram",
+        "title": "Go to Diagram...",
+        "category": "D2 Model"
+      },
+      {
         "command": "d2PsqlModel.switchDocumentation",
         "title": "Switch Between D2 and Documentation",
         "category": "D2 Model"
+      },
+      {
+        "command": "d2PsqlModel.tree.filter",
+        "title": "Filter by Name...",
+        "category": "D2 Model",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "d2PsqlModel.tree.clearFilter",
+        "title": "Clear Filter",
+        "category": "D2 Model",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "d2PsqlModel.tree.openDocumentation",
+        "title": "Open Documentation"
+      },
+      {
+        "command": "d2PsqlModel.tree.openDiagrams",
+        "title": "Open Diagrams"
       }
     ],
     "menus": {
@@ -42,6 +86,46 @@
         {
           "command": "d2PsqlModel.switchDocumentation",
           "when": "resourceExtname == .d2 || resourceExtname == .md"
+        },
+        {
+          "command": "d2PsqlModel.tree.filter",
+          "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.tree.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.tree.openDocumentation",
+          "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.tree.openDiagrams",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "d2PsqlModel.tree.filter",
+          "when": "view == d2PsqlModel.tree",
+          "group": "navigation@1"
+        },
+        {
+          "command": "d2PsqlModel.tree.clearFilter",
+          "when": "view == d2PsqlModel.tree && d2PsqlModel.filtered",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "d2PsqlModel.tree.openDocumentation",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /\\bdocumentation\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "d2PsqlModel.tree.openDiagrams",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /\\bdiagrams\\b/",
+          "group": "1_open@2"
         }
       ]
     },

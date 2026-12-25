@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
+import type { Element, ModelTree } from '../../src/extension/treeView';
 
 const workspace = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
 const root = join(workspace, 'docs', 'model');
@@ -132,6 +133,127 @@ const navigation: Tests = {
 
 };
 
+let tree: ModelTree;
+const labels = (elements: Element[]) => elements.map(element => tree.getTreeItem(element).label);
+
+/** Finds an element by the labels on the way to it. */
+function element(...path: string[]): Element {
+  let found: Element | undefined;
+  for (const label of path) {
+    found = tree.getChildren(found).find(child => tree.getTreeItem(child).label === label);
+    assert.ok(found, label);
+  }
+  return found!;
+}
+
+/** The view can be opened only after it appears, which happens when a model is loaded. */
+async function showTree(): Promise<void> {
+  await waitFor(() => tree.getChildren().length > 0);
+  for (let attempt = 0; attempt < 10 && !tree.view.visible; attempt++) {
+    await vscode.commands.executeCommand('workbench.view.extension.d2PsqlModel');
+    await pause(300);
+  }
+  assert.ok(tree.view.visible);
+}
+
+const treeTests: Tests = {
+  async 'structure'() {
+    await showTree();
+    assert.deepEqual(labels(tree.getChildren()), ['LogDB', 'ShopDB']);
+    assert.deepEqual(labels(tree.getChildren(element('ShopDB', 'public', 'diagrams'))), ['Invoicing', 'Stock']);
+  },
+
+  async 'follows the active editor'() {
+    const selected = () => tree.view.selection.map(item => item.node?.label).join();
+    for (const [path, label] of [[INVOICE, 'invoice'], ['ShopDB/public/diagrams/Stock.md', 'Stock']] as const) {
+      await vscode.window.showTextDocument(vscode.Uri.file(file(path)));
+      await waitFor(() => selected() === label);
+      assert.equal(selected(), label);
+    }
+  },
+
+  async 'click on an edge opens the other table'() {
+    const { command, arguments: args } = tree.getTreeItem(element('ShopDB', 'public', 'invoice', 'documents/document')).command!;
+    await vscode.commands.executeCommand(command, ...args!);
+    await waitFor(() => activePath().endsWith('/document.d2'));
+    assert.ok(activePath().endsWith('/documents/tables/document.d2'));
+  },
+
+  async 'context menu'() {
+    const context = (...path: string[]) => tree.getTreeItem(element(...path)).contextValue;
+    assert.equal(context('ShopDB', 'public', 'invoice'), 'item documentation diagrams');
+    assert.equal(context('ShopDB', 'public', 'catalog_item'), 'item documentation');
+    assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'item documentation');
+    assert.equal(context('ShopDB', 'public'), undefined);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.openDiagrams', element('ShopDB', 'public', 'invoice'));
+    assert.ok(activePath().endsWith('/diagrams/Invoicing.d2'));
+    await vscode.commands.executeCommand('d2PsqlModel.tree.openDocumentation', element('ShopDB', 'public', 'invoice'));
+    assert.ok(activePath().endsWith('/tables/invoice.md'));
+  },
+
+  async 'filter'() {
+    await vscode.commands.executeCommand('d2PsqlModel.tree.filter', 'STOCK');
+    assert.deepEqual(labels(tree.getChildren()), ['ShopDB']);
+    assert.deepEqual(labels(tree.getChildren(element('ShopDB', 'public'))), ['diagrams', 'stock', 'stock_reservation']);
+    assert.equal(tree.view.message, 'Filter: STOCK');
+    await vscode.commands.executeCommand('d2PsqlModel.tree.filter', 'nothing like this');
+    assert.deepEqual(tree.getChildren(), []);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.clearFilter');
+    assert.equal(tree.view.message, undefined);
+    assert.equal(tree.getChildren().length, 2);
+  },
+
+  async 'updates after a change'() {
+    const added = file('ShopDB/public/tables/zebra.d2');
+    const isShown = () => labels(tree.getChildren(element('ShopDB', 'public'))).includes('zebra');
+    writeFileSync(added, '...@../../../common/header\n\nzebra: {\n  shape: sql_table\n}\n');
+    await waitFor(isShown);
+    assert.ok(isShown());
+    rmSync(added);
+    await waitFor(() => !isShown());
+    assert.ok(!isShown());
+  },
+
+  async 'go to diagram'() {
+    const command = vscode.commands.executeCommand('d2PsqlModel.goToDiagram');
+    await pause(500);
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await command;
+    assert.ok(activePath().endsWith('/diagrams/Events.d2'));
+  },
+};
+
+/** Checks of any model that is expected to have no findings; the output does not contain its names. */
+const external: Tests = {
+  async 'no findings, complete tree, working code lens and hover'() {
+    await showTree();
+    await pause(1000);
+    assert.equal(findings().length, 0);
+
+    const all: Element[] = [];
+    const collect = (elements: Element[]) => elements.forEach(item => {
+      all.push(item);
+      collect(tree.getChildren(item));
+    });
+    collect(tree.getChildren());
+    const ofKind = (...kinds: string[]) => all.filter(item => kinds.includes(item.node?.kind ?? ''));
+    const relations = ofKind('table', 'view');
+    console.log(`  tree: ${relations.length} tables and views, ${ofKind('diagram').length} diagrams, `
+      + `${ofKind('outgoing').length} outgoing and ${ofKind('incoming').length} incoming edges`);
+    assert.equal(new Set(all.map(item => item.id)).size, all.length);
+    assert.ok(all.every(item => !item.node?.broken));
+
+    for (const { root: modelRoot, node } of relations.slice(0, 20)) {
+      const uri = vscode.Uri.joinPath(modelRoot, node!.location!.path);
+      const document = await vscode.workspace.openTextDocument(uri);
+      const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', uri);
+      assert.ok(lenses.length > 0);
+      const position = document.positionAt(document.getText().indexOf(`${node!.label}: {`) + 1);
+      assert.ok((await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', uri, position)).length > 0);
+    }
+  },
+};
+
 const changes: Tests = {
   async 'unsaved text has precedence over the disk'() {
     const document = await vscode.workspace.openTextDocument(file(PRODUCT));
@@ -226,9 +348,10 @@ const changes: Tests = {
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('fykcz.d2-psql-model');
   assert.ok(extension);
-  await extension.activate();
+  ({ tree } = await extension.activate() as { tree: ModelTree });
 
-  const tests = { navigation, changes }[process.env.TEST_GROUP!] ?? { ...navigation, ...changes };
+  const tests = { navigation, tree: treeTests, changes, external }[process.env.TEST_GROUP!]
+    ?? { ...navigation, ...treeTests, ...changes };
   // The tests share one workspace, so a failed one would break those behind it.
   for (const [name, test] of Object.entries(tests)) {
     try {

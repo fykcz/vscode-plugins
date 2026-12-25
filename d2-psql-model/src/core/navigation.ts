@@ -102,6 +102,10 @@ export function relationLocation(relation: Relation): Location {
   return { path: relation.path, span: relation.table?.name.span ?? FILE_START };
 }
 
+export function diagramLocation(diagram: Diagram): Location {
+  return { path: diagram.path, span: FILE_START };
+}
+
 /** Existing files that belong to a table, view or diagram. */
 export function relatedFiles(model: Model, { database, schema, name, path }: Relation | Diagram) {
   const documentation = path.replace(/\.d2$/, '.md');
