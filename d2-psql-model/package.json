@@ -68,6 +68,16 @@
         "icon": "$(type-hierarchy)"
       },
       {
+        "command": "d2PsqlModel.newTable",
+        "title": "New Table...",
+        "category": "D2 Model"
+      },
+      {
+        "command": "d2PsqlModel.newView",
+        "title": "New View...",
+        "category": "D2 Model"
+      },
+      {
         "command": "d2PsqlModel.tree.filter",
         "title": "Filter by Name...",
         "category": "D2 Model",
@@ -121,6 +131,14 @@
         {
           "command": "d2PsqlModel.tree.preview",
           "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.newTable",
+          "when": "d2PsqlModel.hasModel"
+        },
+        {
+          "command": "d2PsqlModel.newView",
+          "when": "d2PsqlModel.hasModel"
         }
       ],
       "view/title": [
@@ -150,6 +168,16 @@
           "command": "d2PsqlModel.tree.preview",
           "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view|diagram)\\b/",
           "group": "1_open@3"
+        },
+        {
+          "command": "d2PsqlModel.newTable",
+          "when": "view == d2PsqlModel.tree && viewItem == schema",
+          "group": "2_new@1"
+        },
+        {
+          "command": "d2PsqlModel.newView",
+          "when": "view == d2PsqlModel.tree && viewItem == schema",
+          "group": "2_new@2"
         }
       ],
       "editor/title": [

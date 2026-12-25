@@ -9,6 +9,7 @@ VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/
 - **Hover** over tables and columns, **CodeLens** above a table, **Outline** of a table.
 - **D2 Model** view in the side bar: databases, schemas, tables, views, diagrams and edges in both directions. It follows the active editor and can be filtered by name.
 - **Completion** of tables and columns in edges, foreign keys and indexes, of constraints, classes and types. Foreign keys without an edge are offered first.
+- **New table and view** from the context menu of a schema or from the command palette. Creates the D2 file and its documentation and adds them to the schema README.
 - **Quick fix** for `M202` and `M203` updates section "Sloupce" of the documentation from the D2 file and keeps the existing descriptions.
 - **Preview** of a diagram, or of a table with its neighbors. Click a table to show its neighborhood, double-click to open its D2 file. Needs the [`d2`](https://d2lang.com/) program; the pictures are drawn in a temporary directory, nothing is written to the model.
 - Commands **D2 Model: Go to Table...**, **D2 Model: Go to Diagram...** and **D2 Model: Switch Between D2 and Documentation**.

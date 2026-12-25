@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative } from 'node:path';
 import * as vscode from 'vscode';
@@ -87,7 +88,11 @@ export class ModelStore implements vscode.Disposable {
       if (result.status === 'fulfilled') this.loaded.push(result.value);
       else this.log.error(`Cannot load model ${roots[i]!.fsPath}`, result.reason);
     });
-    for (const document of vscode.workspace.textDocuments) this.setText(document);
+    for (const document of vscode.workspace.textDocuments) {
+      // Documents of deleted files stay in memory for a while and must not return to the model.
+      const file = this.locate(document.uri);
+      if (file && (file.model.has(file.path) || document.isDirty || existsSync(document.uri.fsPath))) this.setText(document);
+    }
     this.log.info(`Loaded ${this.loaded.length} model(s) in ${Math.round(performance.now() - started)} ms`);
     this.changed.fire();
   }

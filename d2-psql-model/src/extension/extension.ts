@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands';
+import { registerCreation } from './creation';
 import { ModelDiagnostics } from './diagnostics';
 import { ModelStore } from './modelStore';
 import { ModelPreview } from './preview';
@@ -8,12 +9,12 @@ import { registerQuickFixes } from './quickFixes';
 import { ModelTree } from './treeView';
 
 /** The returned value is meant only for the integration tests. */
-export async function activate(context: vscode.ExtensionContext): Promise<{ tree: ModelTree; preview: ModelPreview }> {
+export async function activate(context: vscode.ExtensionContext): Promise<{ store: ModelStore; tree: ModelTree; preview: ModelPreview }> {
   const log = vscode.window.createOutputChannel('D2 PostgreSQL Model', { log: true });
   const store = new ModelStore(log);
   const tree = new ModelTree(store, context.extensionUri);
   const preview = new ModelPreview(store, context.extensionUri);
-  context.subscriptions.push(log, tree, preview, store, new ModelDiagnostics(store), registerProviders(store), registerQuickFixes(store), registerCommands(store));
+  context.subscriptions.push(log, tree, preview, store, new ModelDiagnostics(store), registerProviders(store), registerQuickFixes(store), registerCreation(store), registerCommands(store));
   await store.refresh();
-  return { tree, preview };
+  return { store, tree, preview };
 }

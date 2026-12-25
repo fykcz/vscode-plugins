@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
+import { applyCreation } from '../../src/extension/creation';
+import type { ModelStore } from '../../src/extension/modelStore';
 import type { ModelPreview } from '../../src/extension/preview';
 import type { Element, ModelTree } from '../../src/extension/treeView';
 
@@ -150,6 +152,7 @@ const navigation: Tests = {
 
 };
 
+let store: ModelStore;
 let tree: ModelTree;
 let preview: ModelPreview;
 const labels = (elements: Element[]) => elements.map(element => tree.getTreeItem(element).label);
@@ -210,11 +213,25 @@ const treeTests: Tests = {
     assert.equal(context('ShopDB', 'public', 'invoice'), 'table documentation diagrams');
     assert.equal(context('ShopDB', 'public', 'catalog_item'), 'table documentation');
     assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'diagram documentation');
-    assert.equal(context('ShopDB', 'public'), undefined);
+    assert.equal(context('ShopDB', 'public'), 'schema');
+    assert.equal(context('ShopDB', 'public', 'diagrams'), undefined);
     await vscode.commands.executeCommand('d2PsqlModel.tree.openDiagrams', element('ShopDB', 'public', 'invoice'));
     assert.ok(activePath().endsWith('/diagrams/Invoicing.d2'));
     await vscode.commands.executeCommand('d2PsqlModel.tree.openDocumentation', element('ShopDB', 'public', 'invoice'));
     assert.ok(activePath().endsWith('/tables/invoice.md'));
+  },
+
+  async 'leaving the questions about a new table creates nothing'() {
+    const before = store.models[0]!.model.paths().length;
+    for (const command of ['d2PsqlModel.newTable', 'd2PsqlModel.newView']) {
+      let isFinished = false;
+      const running = vscode.commands.executeCommand(command, element('ShopDB', 'public')).then(() => { isFinished = true; });
+      await pause(500);
+      assert.equal(isFinished, false, 'The command should wait for the name');
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      await running;
+    }
+    assert.equal(store.models[0]!.model.paths().length, before);
   },
 
   async 'filter'() {
@@ -364,6 +381,29 @@ const changes: Tests = {
     await expectFindings();
   },
 
+  async 'new table and view'() {
+    const readme = file('ShopDB/documents/README.md');
+    const original = readFileSync(readme, 'utf8');
+    const gitkeep = file('ShopDB/documents/views/.gitkeep');
+    assert.ok(existsSync(gitkeep));
+    const schema = { database: 'ShopDB', schema: 'documents', description: 'Popis položky', hasAuditColumns: true };
+    await applyCreation(store.models[0]!, { ...schema, kind: 'table', name: 'archive' });
+    assert.ok(activePath().endsWith('/documents/tables/archive.d2'));
+    await applyCreation(store.models[0]!, { ...schema, kind: 'view', name: 'archive_view' });
+    assert.ok(!existsSync(gitkeep));
+    assert.match(readFileSync(readme, 'utf8'), /## Tabulky[^#]*\[archive\][^#]*\[document\][^#]*## Pohledy[^#]*\[archive_view\]/);
+    await waitFor(() => store.models[0]!.model.relations.some(({ name }) => name === 'archive_view'));
+    await pause(500);
+    assert.deepEqual(findings(), []);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    for (const path of ['tables/archive', 'views/archive_view']) {
+      for (const extension of ['d2', 'md']) rmSync(file(`ShopDB/documents/${path}.${extension}`));
+    }
+    writeFileSync(readme, original);
+    await expectFindings();
+  },
+
   async 'quick fix of the documentation'() {
     const path = 'ShopDB/public/tables/product.md';
     const restore = replaceOnDisk(path, '| varchar(20) | not null |', '| varchar(30) | null |');
@@ -453,7 +493,7 @@ const changes: Tests = {
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('fykcz.d2-psql-model');
   assert.ok(extension);
-  ({ tree, preview } = await extension.activate() as { tree: ModelTree; preview: ModelPreview });
+  ({ store, tree, preview } = await extension.activate() as { store: ModelStore; tree: ModelTree; preview: ModelPreview });
 
   const tests = { navigation, tree: treeTests, preview: previewTests, changes, external }[process.env.TEST_GROUP!]
     ?? { ...navigation, ...treeTests, ...previewTests, ...changes };

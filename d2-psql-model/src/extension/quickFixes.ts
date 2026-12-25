@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { updateColumns, type LineEdit } from '../core/documentation';
+import { updateColumns } from '../core/documentation';
+import { toTextEdit } from './convert';
 import type { ModelStore } from './modelStore';
 
 const MD_FILES: vscode.DocumentSelector = { scheme: 'file', pattern: '**/*.md' };
@@ -26,12 +27,4 @@ function updateColumnsAction(
   action.edit = new vscode.WorkspaceEdit();
   action.edit.set(document.uri, [toTextEdit(document, edit)]);
   return [action];
-}
-
-function toTextEdit(document: vscode.TextDocument, { start, end, lines }: LineEdit): vscode.TextEdit {
-  const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-  const endOf = (line: number) => document.lineAt(line).range.end;
-  // Counted from the end of the previous line, which works also at the end of the file and for no lines at all.
-  const range = new vscode.Range(endOf(start - 1), endOf(Math.max(start, end) - 1));
-  return new vscode.TextEdit(range, lines.map(line => eol + line).join(''));
 }

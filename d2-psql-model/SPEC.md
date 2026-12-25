@@ -204,7 +204,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 ## 6.1 Verze 2
 
-- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá.
+- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Spouští se z kontextové nabídky schématu nebo příkazem, zadává se název a krátký popis. V README se zařadí podle abecedy, do diagramů se nezařazuje. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá. Pohled má jen `id` a v definici SQL `-- TODO`. S prvním souborem se smaže `.gitkeep`.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění.
 - **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají. Popis nového řádku je komentář z D2, u `id`, auditních sloupců a indexů bez komentáře ustálený text. Sloupec přejmenovaný v D2 se pozná podle stejné pozice a typu a popis si ponechá. V omezeních se mění jen `null` / `not null`.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.

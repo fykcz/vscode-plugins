@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import type { Row, Table, Token } from './d2';
 import { findSection, parseMarkdown, plainText, type MdRow } from './markdown';
 import type { Model, Relation } from './model';
@@ -31,11 +30,16 @@ export function updateColumns(model: Model, relation: Relation): LineEdit | unde
   const lines = text.split(/\r\n|\r|\n/);
   const file = parseMarkdown(text);
   const rows = relation.table.rows;
+  const jsonSchemaLink = (row: Row) => {
+    const name = `${relation.name}.${row.name.text}.schema.md`;
+    return model.has(`${relation.database}/${relation.schema}/json-schemes/${name}`)
+      ? `viz [JSON schéma](../json-schemes/${name})` : undefined;
+  };
 
   const section = findSection(file, 'Sloupce');
   const table = section?.tables[0];
   if (!table) {
-    const created = [...HEADER, ...rows.map(row => newRow(model, relation, row, 4))];
+    const created = [...HEADER, ...rows.map(row => newRow(row, 4, jsonSchemaLink(row)))];
     if (section) {
       const line = section.heading.span.line + 1;
       return { start: line, end: line, lines: ['', ...created] };
@@ -56,7 +60,7 @@ export function updateColumns(model: Model, relation: Relation): LineEdit | unde
     const existing = documented.get(row.name.text) ?? renamed.get(row);
     return existing
       ? updateRow(lines[existing.span.line]!, existing, row)
-      : newRow(model, relation, row, table.header.cells.length);
+      : newRow(row, table.header.cells.length, jsonSchemaLink(row));
   });
 
   const headerLine = table.header.span.line;
@@ -64,6 +68,11 @@ export function updateColumns(model: Model, relation: Relation): LineEdit | unde
   const end = Math.max(start, (table.rows.at(-1)?.span.line ?? 0) + 1);
   const isSame = updated.length === end - start && updated.every((line, i) => line === lines[start + i]);
   return isSame ? undefined : { start, end, lines: updated };
+}
+
+/** The whole table for section "Sloupce" of a new document. */
+export function documentationRows(table: Table): string[] {
+  return [...HEADER, ...table.rows.map(row => newRow(row, 4))];
 }
 
 /** Constraints in the form used in the documentation, e.g. ``not null, foreign_key (`customer.id`)``. */
@@ -144,14 +153,9 @@ function updateRow(line: string, { cells }: MdRow, row: Row): string {
   return line;
 }
 
-function newRow(model: Model, { database, schema, name: tableName }: Relation, row: Row, cellCount: number): string {
-  const name = row.name.text;
-  let description = row.description?.text ?? usualDescription(row);
-  const jsonSchema = `${tableName}.${name}.schema.md`;
-  if (row.kind === 'column' && model.has(`${database}/${schema}/json-schemes/${jsonSchema}`)) {
-    description = [description, `viz [JSON schéma](${posix.join('../json-schemes', jsonSchema)})`].filter(Boolean).join('; ');
-  }
-  const cells = [name, row.type.text, formatConstraints(row), description].slice(0, cellCount);
+function newRow(row: Row, cellCount: number, note?: string): string {
+  const description = [row.description?.text ?? usualDescription(row), note].filter(Boolean).join('; ');
+  const cells = [row.name.text, row.type.text, formatConstraints(row), description].slice(0, cellCount);
   return `|${cells.map(cell => cell === '' ? '  |' : ` ${escapeCell(cell)} |`).join('')}`;
 }
 
