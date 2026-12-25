@@ -1,0 +1,7 @@
+...@../../../common/header
+
+document: { # Uložený dokument
+  shape: sql_table
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  file_name: varchar(255) {constraint: [not null]} # Název souboru
+}

@@ -1,0 +1,22 @@
+...@../../../common/header
+
+invoice_line: { # Řádek faktury
+  shape: sql_table
+  invoice_id: uuid {constraint: [not null; primary_key; foreign_key; invoice.id]} # Faktura
+  line_number: smallint {constraint: [not null; primary_key]} # Pořadí řádku
+  warehouse_code: varchar(10) {constraint: [not null; foreign_key; stock.warehouse_code]} # Kód skladu
+  product_id: uuid {constraint: [not null; foreign_key; stock.product_id]} # Zboží
+  unit_id: uuid {constraint: [null; foreign_key; catalog_item.id]} # Měrná jednotka
+}
+
+invoice_line <-> invoice: invoice_id = id {
+  class: many_to_one
+}
+
+invoice_line <-> stock: (warehouse_code, product_id) {
+  class: many_to_one
+}
+
+invoice_line <-> catalog_item: "unit_id = id\ncatalog::UnitOfMeasure" {
+  class: link_to_list_item
+}

@@ -1,0 +1,5 @@
+/cc.cmd
+node_modules/
+dist/
+*.vsix
+.vscode-test/

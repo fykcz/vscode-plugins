@@ -1,0 +1,10 @@
+...@../../../common/header
+
+customer_status: { # Stav odběratele
+  shape: sql_table
+  class: list
+  id: integer {constraint: [not null; primary_key]}
+  name: varchar(100) {constraint: [not null]} # Název stavu
+  enum_code: varchar(50) {constraint: [not null; unique]} # Kód pro aplikaci
+  is_default: boolean {constraint: [not null; default: false]} # Výchozí stav nového odběratele
+}

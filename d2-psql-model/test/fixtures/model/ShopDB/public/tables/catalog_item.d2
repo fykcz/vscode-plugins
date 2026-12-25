@@ -1,0 +1,10 @@
+...@../../../common/header
+
+catalog_item: { # Položka katalogu (společný číselník)
+  shape: sql_table
+  class: list
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  catalog: varchar(50) {constraint: [not null]} # Název katalogu
+  name: varchar(255) {constraint: [not null]} # Název položky
+  ux_catalog_item: catalog, name {constraint: [unique]}
+}

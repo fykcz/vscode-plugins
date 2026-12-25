@@ -1,0 +1,23 @@
+...@../../../common/header
+
+customer: { # Odběratel zboží
+  shape: sql_table
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  name: varchar(255) {constraint: [not null]} # Název nebo celé jméno
+  "icon": varchar(50) {constraint: [null]} # Ikona v přehledu; rezervované slovo D2
+  settings: jsonb {constraint: [null]} # Nastavení odběratele
+  status_id: integer {constraint: [not null; foreign_key; customer_status.id]} # Aktuální stav
+  size_id: uuid {constraint: [null; foreign_key; catalog_item.id]} # Velikost firmy
+  created_at: timestamp with time zone {constraint: [not null; default: now()]}
+  created_by: uuid {constraint: [not null]}
+  updated_at: timestamp with time zone {constraint: [null]}
+  updated_by: uuid {constraint: [null]}
+}
+
+customer <-> customer_status: status_id = id {
+  class: many_to_one
+}
+
+customer <-> catalog_item: "size_id = id\ncatalog::CompanySize" {
+  class: link_to_list_item
+}

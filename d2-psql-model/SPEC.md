@@ -41,15 +41,15 @@ Kořen modelu je adresář, který obsahuje `common/header.d2` a aspoň jeden ad
 
 Odkud se co pozná:
 
-| Informace | Zdroj |
-|---|---|
-| Databáze, schéma, tabulka nebo pohled | cesta a název souboru |
-| Sloupce, typy, omezení, krátké popisy | `tables/*.d2`, `views/*.d2` |
-| Odchozí vazby (z tabulky na jiné) | `tables/<tabulka>.d2` této tabulky; jiné vazby v něm nejsou |
-| Příchozí vazby (z jiných na tabulku) | nejsou nikde zapsané, dopočítají se z odchozích vazeb všech ostatních tabulek modelu |
-| Diagramy, ve kterých je tabulka zobrazená | importy v `diagrams/*.d2` |
-| Druh tabulky (číselník, hypertable, …) | `class` |
-| JSON schéma a seed | název souboru |
+| Informace                                 | Zdroj                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| Databáze, schéma, tabulka nebo pohled     | cesta a název souboru                                                                |
+| Sloupce, typy, omezení, krátké popisy     | `tables/*.d2`, `views/*.d2`                                                          |
+| Odchozí vazby (z tabulky na jiné)         | `tables/<tabulka>.d2` této tabulky; jiné vazby v něm nejsou                          |
+| Příchozí vazby (z jiných na tabulku)      | nejsou nikde zapsané, dopočítají se z odchozích vazeb všech ostatních tabulek modelu |
+| Diagramy, ve kterých je tabulka zobrazená | importy v `diagrams/*.d2`                                                            |
+| Druh tabulky (číselník, hypertable, …)    | `class`                                                                              |
+| JSON schéma a seed                        | název souboru                                                                        |
 
 ## 4. Formát souborů
 
@@ -83,7 +83,7 @@ invoice <-> customer: customer_id = id {
 Pravidla a výjimky, které musí parser zvládnout:
 
 - Soubor obsahuje právě jednu tabulku a její jméno odpovídá názvu souboru. `class` je nepovinný.
-- **Popis** je komentář za `{` u tabulky a za omezením u sloupce. Nemusí existovat: chybí u generovaného `id`, auditních sloupců (`created_at`, `created_by`, `updated_at`, `updated_by`) a indexů. Text může obsahovat `` ` ``, `;`, `=` i závorky.
+- **Popis** je komentář za `{` u tabulky a za omezením u sloupce. Nemusí existovat: chybí u generovaného `id`, auditních sloupců (`created_at`, `created_by`, `updated_at`, `updated_by`, pokud jsou) a indexů. Text může obsahovat `` ` ``, `;`, `=` i závorky.
 - **Samostatný řádek komentáře** uvnitř tabulky (`  # …`) se ignoruje.
 - **Typ** může obsahovat mezery, čárky a závorky (`timestamp with time zone`, `numeric(10, 2)`).
 - **Omezení** jsou oddělená středníkem. Hodnota může obsahovat čárky, dvojtečky a závorky (`default: uuid_generate_v7()`, `computed: a, b`).
@@ -132,7 +132,7 @@ invoice_line <-> invoice: invoice_id = id {
 
 - Diagram obsahuje jen importy a komentáře. Cesta importu je bez přípony `.d2` a počítá se od souboru diagramu.
 - Komentáře v diagramu slouží jen čtenáři a rozšíření jim nepřikládá význam. Všechny importy tabulek a pohledů jsou rovnocenné.
-- Tabulka se může importovat i z jiného schématu téže databáze.
+- Tabulka se může importovat i z jiného schématu téže databáze, resp. logickou vazbou ze schématu jiné databáze.
 
 Dokumentace diagramu (`<Diagram>.md`) má v kapitole `## Tabulky` seznam všech zobrazených tabulek a pohledů. README schématu má tři samostatné seznamy: `## Tabulky`, `## Pohledy` (jen když existují) a `## Diagramy`.
 
@@ -154,7 +154,7 @@ Funguje v D2 souborech modelu:
 
 - **Přejít na definici** (F12, Ctrl+klik) z importu v diagramu, z cílové tabulky vazby a z `tabulka.sloupec` v omezení (na řádek sloupce).
 - **Najít odkazy** (Shift+F12) na tabulku: vazby, omezení, importy v diagramech.
-- **Popis po najetí myší** na tabulku: popis, druh, primární klíč, počet vazeb, odkazy na D2, MD a na diagramy, ve kterých je zobrazená. Na sloupec: typ, omezení, popis.
+- **Popis po najetí myší** na tabulku: popis, druh, primární klíč, odkazy na D2, MD a na diagramy, ve kterých je zobrazená. Na sloupec: typ, omezení, popis.
 - **CodeLens nad tabulkou:** dokumentace · diagramy (N) · odkazují sem (N) · seed · JSON schémata. Zobrazí se jen to, co existuje.
 - **Příkaz „Přejít na tabulku“** s vyhledáváním podle názvu i popisu.
 - **Příkaz „Přepnout D2 ↔ MD“**.
@@ -164,41 +164,43 @@ Funguje v D2 souborech modelu:
 
 Panel v postranní liště: databáze → schéma → tabulky a pohledy, podle abecedy, pohledy s vlastní ikonou. Pod tabulkou odchozí a příchozí vazby. Klik otevře D2, z kontextové nabídky dokumentace a diagramy, ve kterých je tabulka zobrazená. Strom sleduje aktivní editor a jde filtrovat podle názvu.
 
-Diagramy ve stromu nejsou, otevírají se příkazem „Přejít na diagram“ nebo od tabulky.
+Diagramy jsou ve stromu, v každém kořeni schématu, v adresáři `diagrams`, otevírají se příkazem „Přejít na diagram“ nebo od tabulky.
 
 ### 5.3 Kontrola
 
 Výsledky jsou v panelu Problems, u konkrétního řádku. Aktualizují se při psaní (se zpožděním) i při změně souborů mimo editor.
 
-| Kód | Kontrola | Závažnost |
-|---|---|---|
-| `M001` | Název tabulky neodpovídá názvu souboru | chyba |
-| `M002` | Import vede na neexistující soubor | chyba |
-| `M003` | Řádek, kterému parser nerozumí | varování |
-| `M101` | Cíl vazby neexistuje nebo není jednoznačný | chyba |
-| `M102` | Vazba nezačíná v tabulce daného souboru | chyba |
-| `M103` | Sloupec vazby neexistuje ve zdrojové nebo cílové tabulce | chyba |
-| `M104` | `foreign_key` bez vazby | chyba |
-| `M105` | Fyzická vazba, jejíž sloupec nemá `foreign_key` | chyba |
-| `M106` | Cíl za `foreign_key` chybí, neexistuje nebo neodpovídá vazbě | chyba |
-| `M201` | Tabulka nemá MD | chyba |
-| `M202` | Sloupce v MD se liší od D2 (chybí, přebývají, pořadí) | varování |
-| `M203` | Typ nebo `null` / `not null` v MD se liší od D2 | varování |
-| `M204` | Cíle v `## Vztahy` neodpovídají vazbám v D2 | varování |
-| `M205` | Pohled nemá `## Definice pohledu` | varování |
-| `M301` | Diagram nemá MD, nebo se seznam `## Tabulky` v MD liší od importů diagramu | varování |
-| `M302` | Tabulka nebo diagram chybí v README schématu | varování |
-| `M303` | `placeholders` není v diagramu posledním importem | varování |
-| `M401` | Sloupec `json` / `jsonb` nemá JSON schéma nebo jeho dokumentaci | varování |
-| `M402` | Sloupce v seedu neodpovídají D2 | varování |
-| `M501` | Sloupec nemá `null` ani `not null` (mimo indexy, `hypertable` a sloupce s `computed`) | varování |
-| `M502` | Popis nezačíná velkým písmenem nebo končí tečkou | informace |
+| Kód    | Kontrola                                                                              | Závažnost |
+| ------ | ------------------------------------------------------------------------------------- | --------- |
+| `M001` | Název tabulky neodpovídá názvu souboru                                                | chyba     |
+| `M002` | Import vede na neexistující soubor                                                    | chyba     |
+| `M003` | Řádek, kterému parser nerozumí                                                        | varování  |
+| `M101` | Cíl vazby neexistuje nebo není jednoznačný                                            | chyba     |
+| `M102` | Vazba nezačíná v tabulce daného souboru                                               | chyba     |
+| `M103` | Sloupec vazby neexistuje ve zdrojové nebo cílové tabulce                              | chyba     |
+| `M104` | `foreign_key` bez vazby                                                               | chyba     |
+| `M105` | Fyzická vazba, jejíž sloupec nemá `foreign_key`                                       | chyba     |
+| `M106` | Cíl za `foreign_key` chybí, neexistuje nebo neodpovídá vazbě                          | chyba     |
+| `M201` | Tabulka nemá MD                                                                       | chyba     |
+| `M202` | Sloupce v MD se liší od D2 (chybí, přebývají, pořadí)                                 | varování  |
+| `M203` | Typ nebo `null` / `not null` v MD se liší od D2                                       | varování  |
+| `M204` | Cíle v `## Vztahy` neodpovídají vazbám v D2                                           | varování  |
+| `M205` | Pohled nemá `## Definice pohledu`                                                     | varování  |
+| `M301` | Diagram nemá MD, nebo se seznam `## Tabulky` v MD liší od importů diagramu            | varování  |
+| `M302` | Tabulka nebo diagram chybí v README schématu                                          | varování  |
+| `M303` | `placeholders` není v diagramu posledním importem                                     | varování  |
+| `M401` | Sloupec `json` / `jsonb` nemá JSON schéma nebo jeho dokumentaci                       | varování  |
+| `M402` | Sloupce v seedu neodpovídají D2                                                       | varování  |
+| `M501` | Sloupec nemá `null` ani `not null` (mimo indexy, `hypertable` a sloupce s `computed`) | varování  |
+| `M502` | Popis nezačíná velkým písmenem nebo končí tečkou                                      | informace |
 
 Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 **Stejné kontroly jdou spustit z příkazové řádky** (pro CI): `d2-psql-model check <cesta> [--format text|json]`. Návratový kód je nenulový, pokud existuje aspoň jedna chyba.
 
-## 6. Verze 2
+## 6. Další verze
+
+## 6.1 Verze 2
 
 - **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn.
@@ -206,6 +208,38 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
 - **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje.
 - **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů.
+
+## 6.2 Verze 3
+
+- **Formulář na vytváření/editaci tabulek:** editaci tabulky umožnit i pomocí formuláře.
+  
+  - Zadání jména tabulky, popis tabulky a účelu tabulky
+  
+  - Editace (přidávání, změna, mazání) jednotlivých sloupců tabulky
+    
+    - Jméno sloupce
+    
+    - Datový typ sloupce
+    
+    - Null/Not null
+    
+    - Další omezení a vlastnosti
+    
+    - Popis sloupce
+    
+    - U sloupců typu JSON umožnit editovat schéma v adresáři `json-schemes`.
+  
+  - Editace (přidávání, změna, mazání) vazeb na jiné tabulky
+    
+    - Výběr sloupců z aktuální tabulky
+    
+    - Výběr cílové tabulky, kontrola datového typu sloupce primárního klíče
+    
+    - Možnost zadávat vazby pouze směrem ven
+  
+  - Editace indexů
+  
+  - Editace seed hodnot
 
 ## 7. Technický návrh
 
@@ -218,7 +252,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`.
 - Jazyk `d2` registruje rozšíření `terrastruct.d2`. Nedeklarovat ho znovu; poskytovatele registrovat podle cesty (`**/*.d2`), aby fungovaly i bez něj.
 - Na Windows musí `d2` dostat absolutní cestu, s relativní selže import `../` (verze 2).
-- Texty rozhraní jsou v češtině.
+- Texty rozhraní jsou v angličtině.
 
 ## 8. Testy a převzetí
 

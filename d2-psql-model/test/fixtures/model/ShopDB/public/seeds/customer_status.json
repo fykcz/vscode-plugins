@@ -1,0 +1,47 @@
+{
+  "table": {
+    "name": "customer_status",
+    "schema": {
+      "name": "public",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identifier": true,
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "required": true
+        },
+        {
+          "name": "enum_code",
+          "type": "varchar(50)",
+          "required": true,
+          "unique": true
+        },
+        {
+          "name": "is_default",
+          "type": "boolean",
+          "required": true,
+          "default": false
+        }
+      ]
+    }
+  },
+  "data": [
+    {
+      "id": 1,
+      "name": "Nový",
+      "enum_code": "New",
+      "is_default": true
+    },
+    {
+      "id": 2,
+      "name": "Aktivní",
+      "enum_code": "Active",
+      "is_default": false
+    }
+  ]
+}

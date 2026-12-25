@@ -1,0 +1,11 @@
+...@../../../common/header
+
+product: { # Prodávané zboží
+  shape: sql_table
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  code: varchar(20) {constraint: [not null]} # Skladový kód
+  name: varchar(255) {constraint: [not null; index]} # Název zboží
+  weight: double precision {constraint: [null]} # Hmotnost v kg
+  idx_product_code: index(code) {constraint: [unique]}
+  idx_product_weight: index(weight)
+}

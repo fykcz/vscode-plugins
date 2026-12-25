@@ -1,0 +1,17 @@
+...@../../../common/header
+
+stock: { # Zásoba zboží ve skladu
+  shape: sql_table
+  warehouse_code: varchar(10) {constraint: [not null; primary_key]} # Kód skladu
+  product_id: uuid {constraint: [not null; primary_key; foreign_key; product.id]} # Zboží
+  quantity: integer {constraint: [not null; default: 0]} # Počet kusů
+}
+
+stock <-> product: product_id = id {
+  source-arrowhead: 0..1 {
+    shape: cf-one
+  }
+  target-arrowhead: 1 {
+    shape: cf-one-required
+  }
+}

@@ -1,0 +1,8 @@
+...@../../../common/header
+
+invoice_summary_view: { # Souhrn faktur podle odběratele
+  shape: sql_table
+  class: view
+  customer_id: uuid {constraint: [not null]} # Odběratel
+  total_amount: numeric(12, 2) {constraint: [null]} # Celková částka
+}

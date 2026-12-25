@@ -1,0 +1,19 @@
+...@../../../common/header
+
+event_log: { # Událost z aplikace
+  shape: sql_table
+  class: hypertable
+  id: uuid {constraint: [not null; primary_key]}
+  timestamp: timestamp {constraint: [not null; primary_key]} # `createdAt` události
+  customer_id: uuid {constraint: [not null]} # Odběratel z jiné databáze
+  invoice_id: uuid {constraint: [null]} # Faktura z jiné databáze
+  hypertable: by_range('timestamp', INTERVAL '1 month') {constraint: [if_not_exists = true, create_default_indexes = true]} # Dělení podle času
+}
+
+event_log <-> customer: customer_id = id {
+  class: logical_fk
+}
+
+event_log <-> invoice: invoice_id = id {
+  class: logical_fk_one
+}
