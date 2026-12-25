@@ -204,12 +204,12 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 ## 6.1 Verze 2
 
-- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu.
-- **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn.
+- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá.
+- **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění.
 - **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
-- **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje.
-- **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů.
+- **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje. Klik na tabulku ukáže její okolí, dvojklik otevře její D2. Náhled zobrazuje i neuložené změny.
+- **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů: tabulek, na které odkazuje, a tabulek, které odkazují na ni.
 
 ## 6.2 Verze 3
 
@@ -253,7 +253,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - **Index v paměti:** po startu se načte celý model, při změně jen dotčený soubor. Z odchozích vazeb index průběžně sestavuje i obrácený směr (příchozí vazby). Neuložený obsah editoru má přednost před diskem.
 - **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`.
 - Jazyk `d2` registruje rozšíření `terrastruct.d2`. Nedeklarovat ho znovu; poskytovatele registrovat podle cesty (`**/*.d2`), aby fungovaly i bez něj.
-- Na Windows musí `d2` dostat absolutní cestu, s relativní selže import `../` (verze 2).
+- Na Windows musí `d2` dostat absolutní cestu s dopřednými lomítky (`C:/…`), jinak selže import `../` (verze 2).
 - Texty rozhraní jsou v angličtině.
 
 ## 8. Testy a převzetí

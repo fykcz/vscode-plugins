@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
+import type { ModelPreview } from '../../src/extension/preview';
 import type { Element, ModelTree } from '../../src/extension/treeView';
 
 const workspace = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
@@ -134,6 +135,7 @@ const navigation: Tests = {
 };
 
 let tree: ModelTree;
+let preview: ModelPreview;
 const labels = (elements: Element[]) => elements.map(element => tree.getTreeItem(element).label);
 
 /** Finds an element by the labels on the way to it. */
@@ -189,9 +191,9 @@ const treeTests: Tests = {
 
   async 'context menu'() {
     const context = (...path: string[]) => tree.getTreeItem(element(...path)).contextValue;
-    assert.equal(context('ShopDB', 'public', 'invoice'), 'item documentation diagrams');
-    assert.equal(context('ShopDB', 'public', 'catalog_item'), 'item documentation');
-    assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'item documentation');
+    assert.equal(context('ShopDB', 'public', 'invoice'), 'table documentation diagrams');
+    assert.equal(context('ShopDB', 'public', 'catalog_item'), 'table documentation');
+    assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'diagram documentation');
     assert.equal(context('ShopDB', 'public'), undefined);
     await vscode.commands.executeCommand('d2PsqlModel.tree.openDiagrams', element('ShopDB', 'public', 'invoice'));
     assert.ok(activePath().endsWith('/diagrams/Invoicing.d2'));
@@ -228,6 +230,53 @@ const treeTests: Tests = {
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
     await command;
     assert.ok(activePath().endsWith('/diagrams/Events.d2'));
+  },
+};
+
+/** Waits for a picture drawn by the real `d2`, which must be installed. */
+async function expectPicture(title: string, tables: number): Promise<void> {
+  await waitFor(() => (preview.state.title === title && preview.state.clickableTables === tables) || preview.state.error !== '');
+  assert.deepEqual({ ...preview.state }, { title, error: '', clickableTables: tables });
+}
+
+const previewTests: Tests = {
+  async 'diagram, neighborhood and back'() {
+    await vscode.window.showTextDocument(vscode.Uri.file(file('ShopDB/public/diagrams/Invoicing.d2')));
+    await vscode.commands.executeCommand('d2PsqlModel.preview');
+    await expectPicture('Invoicing', 9);
+    await preview.receive({ type: 'show', table: 'stock' });
+    await expectPicture('stock – neighborhood', 4);
+    await preview.receive({ type: 'back' });
+    await expectPicture('Invoicing', 9);
+  },
+
+  async 'opening the definition keeps the preview'() {
+    await preview.receive({ type: 'open', table: 'document' });
+    assert.ok(activePath().endsWith('/documents/tables/document.d2'));
+    assert.equal(preview.state.title, 'Invoicing');
+  },
+
+  async 'unsaved changes are drawn'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/diagrams/Invoicing.d2'));
+    const line = document.getText().split(/\r?\n/).findIndex(text => text.includes('placeholders'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(line, 0), '...@../tables/product\n');
+    await vscode.workspace.applyEdit(edit);
+    await expectPicture('Invoicing', 10);
+  },
+
+  async 'an error of d2 is shown'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/diagrams/Invoicing.d2'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(0, 0), 'x: {\n');
+    await vscode.workspace.applyEdit(edit);
+    await waitFor(() => preview.state.error !== '');
+    assert.match(preview.state.error, /Invoicing\.d2/);
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await waitFor(() => preview.state.error === '');
+    await expectPicture('Invoicing', 9);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   },
 };
 
@@ -356,10 +405,10 @@ const changes: Tests = {
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('fykcz.d2-psql-model');
   assert.ok(extension);
-  ({ tree } = await extension.activate() as { tree: ModelTree });
+  ({ tree, preview } = await extension.activate() as { tree: ModelTree; preview: ModelPreview });
 
-  const tests = { navigation, tree: treeTests, changes, external }[process.env.TEST_GROUP!]
-    ?? { ...navigation, ...treeTests, ...changes };
+  const tests = { navigation, tree: treeTests, preview: previewTests, changes, external }[process.env.TEST_GROUP!]
+    ?? { ...navigation, ...treeTests, ...previewTests, ...changes };
   // The tests share one workspace, so a failed one would break those behind it.
   for (const [name, test] of Object.entries(tests)) {
     try {

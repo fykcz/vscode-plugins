@@ -2,7 +2,7 @@
   "name": "d2-psql-model",
   "displayName": "D2 PostgreSQL Model",
   "description": "Navigation and consistency checks for PostgreSQL data models written in D2 and documented in Markdown.",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "icon": "media/icon.png",
   "publisher": "fykcz",
   "private": true,
@@ -62,6 +62,12 @@
         "category": "D2 Model"
       },
       {
+        "command": "d2PsqlModel.preview",
+        "title": "Open Preview of Diagram or Table Neighborhood",
+        "category": "D2 Model",
+        "icon": "$(type-hierarchy)"
+      },
+      {
         "command": "d2PsqlModel.tree.filter",
         "title": "Filter by Name...",
         "category": "D2 Model",
@@ -80,6 +86,10 @@
       {
         "command": "d2PsqlModel.tree.openDiagrams",
         "title": "Open Diagrams"
+      },
+      {
+        "command": "d2PsqlModel.tree.preview",
+        "title": "Open Preview"
       }
     ],
     "menus": {
@@ -102,6 +112,14 @@
         },
         {
           "command": "d2PsqlModel.tree.openDiagrams",
+          "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.preview",
+          "when": "d2PsqlModel.hasModel"
+        },
+        {
+          "command": "d2PsqlModel.tree.preview",
           "when": "false"
         }
       ],
@@ -127,6 +145,18 @@
           "command": "d2PsqlModel.tree.openDiagrams",
           "when": "view == d2PsqlModel.tree && viewItem =~ /\\bdiagrams\\b/",
           "group": "1_open@2"
+        },
+        {
+          "command": "d2PsqlModel.tree.preview",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view|diagram)\\b/",
+          "group": "1_open@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "d2PsqlModel.preview",
+          "when": "d2PsqlModel.hasModel && resourcePath =~ /[\\\\/](tables|views|diagrams)[\\\\/][^\\\\/]+\\.d2$/",
+          "group": "navigation"
         }
       ]
     },
@@ -403,6 +433,12 @@
               "markdownDescription": "Description does not start with a capital letter or ends with a period"
             }
           }
+        },
+        "d2PsqlModel.d2Path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path of the `d2` program used by the preview. When empty, `d2` from `PATH` is used."
         }
       }
     }

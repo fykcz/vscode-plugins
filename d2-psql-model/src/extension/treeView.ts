@@ -58,6 +58,8 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
       vscode.commands.registerCommand('d2PsqlModel.tree.clearFilter', () => this.setFilter('')),
       vscode.commands.registerCommand('d2PsqlModel.tree.openDocumentation', (element: Element) => openDocumentation(element)),
       vscode.commands.registerCommand('d2PsqlModel.tree.openDiagrams', (element: Element) => openDiagrams(element)),
+      vscode.commands.registerCommand('d2PsqlModel.tree.preview', ({ root, node }: Element) =>
+        vscode.commands.executeCommand('d2PsqlModel.preview', { root, path: node?.item?.path })),
     ];
   }
 
@@ -89,7 +91,7 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
         relatedFiles(model, node.item).documentation && 'documentation',
         'kind' in node.item && model.diagramsOf(node.item).length > 0 && 'diagrams',
       ];
-      item.contextValue = ['item', ...flags.filter(Boolean)].join(' ');
+      item.contextValue = [node.kind, ...flags.filter(Boolean)].join(' ');
     }
     return item;
   }

@@ -5,7 +5,7 @@ import { runTests } from '@vscode/test-electron';
 
 /**
  * Runs the suite in a real VS Code with its own profile and a temporary copy of the made-up model.
- * TEST_GROUP selects a part of the suite: "navigation", "tree", "changes", or "external", which checks
+ * TEST_GROUP selects a part of the suite: "navigation", "tree", "preview", "changes", or "external", which checks
  * a temporary copy of the model in MODEL_PATH.
  * VSCODE_PATH selects an installed VS Code; otherwise the oldest supported version is downloaded.
  */

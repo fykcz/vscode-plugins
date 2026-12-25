@@ -8,6 +8,7 @@ VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/
 - **Find All References** to a table: edges, constraints and diagram imports.
 - **Hover** over tables and columns, **CodeLens** above a table, **Outline** of a table.
 - **D2 Model** view in the side bar: databases, schemas, tables, views, diagrams and edges in both directions. It follows the active editor and can be filtered by name.
+- **Preview** of a diagram, or of a table with its neighbors. Click a table to show its neighborhood, double-click to open its D2 file. Needs the [`d2`](https://d2lang.com/) program; the pictures are drawn in a temporary directory, nothing is written to the model.
 - Commands **D2 Model: Go to Table...**, **D2 Model: Go to Diagram...** and **D2 Model: Switch Between D2 and Documentation**.
 - **Checks** `M001`–`M502` in the Problems panel, see [SPEC.md](./SPEC.md), chapter 5.3.
 
@@ -15,6 +16,7 @@ VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/
 
 - `d2PsqlModel.roots` – model root directories, absolute or relative to the workspace folder. Replaces the detection by `common/header.d2`.
 - `d2PsqlModel.checks` – severity of individual checks, e.g. `{ "M502": "off", "M201": "warning" }`.
+- `d2PsqlModel.d2Path` – path of the `d2` program for the preview, when it is not in `PATH`.
 
 The command line ignores these settings and uses the default severities.
 
