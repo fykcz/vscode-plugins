@@ -1,0 +1,26 @@
+classes: {
+  list: {style.stroke: orange}
+  view: {style.fill: green}
+  hypertable: {style.fill: "#930ae2"}
+  placeholder: {style.fill: lightblue}
+  many_to_one: {
+    source-arrowhead: * {shape: cf-many}
+    target-arrowhead: 1 {shape: cf-one-required}
+  }
+  one_to_many: {
+    source-arrowhead: 1 {shape: cf-one-required}
+    target-arrowhead: * {shape: cf-many}
+  }
+  one_to_one: {
+    source-arrowhead: 1 {shape: cf-one-required}
+    target-arrowhead: 1 {shape: cf-one-required}
+  }
+  one_to_one_opt: {
+    source-arrowhead: 0..1 {shape: cf-one}
+    target-arrowhead: 1 {shape: cf-one-required}
+  }
+  inherits: {style.stroke: green}
+  link_to_list_item: {style.stroke: red}
+  logical_fk: {style.stroke-dash: 3}
+  logical_fk_one: {style.stroke-dash: 3}
+}

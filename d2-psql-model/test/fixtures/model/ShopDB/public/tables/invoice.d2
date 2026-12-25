@@ -1,0 +1,35 @@
+...@../../../common/header
+
+invoice: { # Faktura odběratele
+  shape: sql_table
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  number: varchar(20) {constraint: [not null]} # Číslo faktury
+  customer_id: uuid {constraint: [not null; foreign_key; customer.id]} # Odběratel; vyplněno vždy
+  payer_id: uuid {constraint: [null; foreign_key; customer.id]} # Plátce, pokud se liší od odběratele
+  parent_id: uuid {constraint: [null; foreign_key; invoice.id; deferrable initially immediate]} # Původní faktura
+  document_id: uuid {constraint: [null]} # Dokument v jiném schématu
+  # ck_invoice_amount: zatím není v databázi
+  amount: numeric(10, 2) {constraint: [not null; default: 0.00; check: amount >= 0]} # `amount` = součet řádků; včetně DPH (21 %)
+  due_date: date {constraint: [not null]} # Datum splatnosti
+  paid_at: timestamp with time zone {constraint: [null]} # Okamžik zaplacení
+  due_month: integer {constraint: [not null; due_month=year*100 + month]} # Měsíc splatnosti
+  search: tsvector {constraint: [computed: number, note; config: simple; index: gin]} # Fulltext
+  ux_invoice: customer_id, number {constraint: [unique]} # Číslo je u odběratele jedinečné
+  ix_invoice_open: index(customer_id, due_date DESC) WHERE paid_at IS NULL
+}
+
+invoice <-> customer: customer_id = id {
+  class: many_to_one
+}
+
+invoice <-> customer: payer_id = id {
+  class: many_to_one
+}
+
+invoice <-> invoice: "parent_id = id\ndeferrable initially immediate" {
+  class: many_to_one
+}
+
+invoice <-> document: document_id = id {
+  class: logical_fk
+}

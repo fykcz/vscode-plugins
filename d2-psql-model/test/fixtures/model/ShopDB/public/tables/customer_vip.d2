@@ -1,0 +1,11 @@
+...@../../../common/header
+
+customer_vip: { # Rozšíření odběratele o výhody
+  shape: sql_table
+  customer_id: uuid {constraint: [not null; primary_key; foreign_key; customer.id]} # Odběratel
+  discount: numeric(5, 2) {constraint: [not null; default: 0.00; check: discount >= 0]} # Sleva v %; `0` = bez slevy (viz ceník)
+}
+
+customer_vip <-> customer: customer_id = id {
+  class: inherits
+}

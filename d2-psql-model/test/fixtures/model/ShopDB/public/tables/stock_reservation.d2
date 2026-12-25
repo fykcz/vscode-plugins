@@ -1,0 +1,12 @@
+...@../../../common/header
+
+stock_reservation: { # Rezervace zásoby
+  shape: sql_table
+  id: uuid {constraint: [not null; default: uuid_generate_v7(); primary_key]}
+  warehouse_code: varchar(10) {constraint: [not null; foreign_key; stock.warehouse_code]} # Kód skladu
+  product_id: uuid {constraint: [not null; foreign_key; stock.product_id]} # Zboží
+}
+
+stock_reservation <-> stock: (warehouse_code, product_id) ON DELETE CASCADE {
+  class: many_to_one
+}

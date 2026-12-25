@@ -1,0 +1,11 @@
+...@../../../common/header
+
+document_content: { # Obsah dokumentu
+  shape: sql_table
+  document_id: uuid {constraint: [not null; primary_key; foreign_key; document.id]} # Dokument
+  data: bytea {constraint: [not null]} # Binární obsah
+}
+
+document_content <-> document: document_id = id {
+  class: one_to_one
+}

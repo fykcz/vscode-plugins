@@ -1,0 +1,11 @@
+...@../../../common/header
+
+invoice_payment: { # Platba faktury
+  shape: sql_table
+  invoice_id: uuid {constraint: [not null; primary_key; foreign_key; invoice.id]} # Faktura
+  paid_amount: numeric(10,2) {constraint: [not null]} # Zaplacená částka
+}
+
+invoice_payment <-> invoice: invoice_id = id {
+  class: one_to_one_opt
+}
