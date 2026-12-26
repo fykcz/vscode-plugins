@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
+import { planRename } from '../../src/core/rename';
+import { applyCreation } from '../../src/extension/creation';
+import { applySchema } from '../../src/extension/databases';
+import { createEdit } from '../../src/extension/rename';
+import type { ModelStore } from '../../src/extension/modelStore';
+import type { ModelPreview } from '../../src/extension/preview';
 import type { Element, ModelTree } from '../../src/extension/treeView';
 
 const workspace = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
@@ -52,6 +59,9 @@ async function rename(from: string, to: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Not synchronous, because the extension in the same process may still be reading the directory. */
+const remove = (path: string) => rm(path, { recursive: true, maxRetries: 20, retryDelay: 50 });
+
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function replaceOnDisk(path: string, from: string, to: string): () => void {
@@ -63,6 +73,18 @@ function replaceOnDisk(path: string, from: string, to: string): () => void {
 
 async function configure(key: string, value: unknown): Promise<void> {
   await vscode.workspace.getConfiguration('d2PsqlModel').update(key, value, vscode.ConfigurationTarget.Workspace);
+}
+
+/** VS Code itself changes links after a Markdown file is renamed when the user turns it on. */
+async function updateLinksInMarkdown(value: 'always' | undefined): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration('markdown');
+  await configuration.update('updateLinksOnFileMove.enabled', value, vscode.ConfigurationTarget.Workspace);
+  // The validation makes VS Code remember links of all files.
+  await configuration.update('validate.enabled', value && true, vscode.ConfigurationTarget.Workspace);
+  if (!value) return;
+  const [path] = await vscode.workspace.findFiles('**/public/tables/product.md');
+  await vscode.window.showTextDocument(path!);
+  await pause(3000);
 }
 
 type Tests = Record<string, () => Promise<void>>;
@@ -123,6 +145,22 @@ const navigation: Tests = {
     assert.ok(activePath().endsWith('/tables/catalog_item.d2'));
   },
 
+  async 'completion'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/tables/product.d2'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, document.lineAt(document.lineCount - 1).range.end, '\nproduct <-> cat');
+    await vscode.workspace.applyEdit(edit);
+    const end = document.lineAt(document.lineCount - 1).range.end;
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider', document.uri, end);
+    const item = list.items.find(({ label }) => typeof label === 'object' && label.label === 'catalog_item');
+    assert.ok(item);
+    const { inserting } = item.range as { inserting: vscode.Range };
+    assert.equal(document.getText(inserting), 'cat');
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+  },
+
   async 'outline'() {
     const uri = vscode.Uri.file(file(INVOICE));
     const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -133,7 +171,9 @@ const navigation: Tests = {
 
 };
 
+let store: ModelStore;
 let tree: ModelTree;
+let preview: ModelPreview;
 const labels = (elements: Element[]) => elements.map(element => tree.getTreeItem(element).label);
 
 /** Finds an element by the labels on the way to it. */
@@ -189,14 +229,43 @@ const treeTests: Tests = {
 
   async 'context menu'() {
     const context = (...path: string[]) => tree.getTreeItem(element(...path)).contextValue;
-    assert.equal(context('ShopDB', 'public', 'invoice'), 'item documentation diagrams');
-    assert.equal(context('ShopDB', 'public', 'catalog_item'), 'item documentation');
-    assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'item documentation');
-    assert.equal(context('ShopDB', 'public'), undefined);
+    assert.equal(context('ShopDB', 'public', 'invoice'), 'table documentation diagrams');
+    assert.equal(context('ShopDB', 'public', 'catalog_item'), 'table documentation');
+    assert.equal(context('ShopDB', 'public', 'diagrams', 'Stock'), 'diagram documentation');
+    assert.equal(context('ShopDB'), 'database');
+    assert.equal(context('ShopDB', 'public'), 'schema');
+    assert.equal(context('ShopDB', 'public', 'diagrams'), undefined);
     await vscode.commands.executeCommand('d2PsqlModel.tree.openDiagrams', element('ShopDB', 'public', 'invoice'));
     assert.ok(activePath().endsWith('/diagrams/Invoicing.d2'));
     await vscode.commands.executeCommand('d2PsqlModel.tree.openDocumentation', element('ShopDB', 'public', 'invoice'));
     assert.ok(activePath().endsWith('/tables/invoice.md'));
+  },
+
+  async 'leaving the questions creates and renames nothing'() {
+    const before = store.models[0]!.model.paths().length;
+    for (const [command, ...path] of [
+      ['d2PsqlModel.newTable', 'ShopDB', 'public'], ['d2PsqlModel.newView', 'ShopDB', 'public'],
+      ['d2PsqlModel.newSchema', 'ShopDB'], ['d2PsqlModel.newDatabase', 'ShopDB'], ['d2PsqlModel.newDatabase'],
+      ['d2PsqlModel.tree.rename', 'ShopDB', 'public', 'customer'],
+    ] as [string, ...string[]][]) {
+      let isFinished = false;
+      const running = vscode.commands.executeCommand(command, ...(path.length > 0 ? [element(...path)] : [])).then(() => { isFinished = true; });
+      await pause(500);
+      assert.equal(isFinished, false, 'The command should wait for the name');
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      await running;
+    }
+    assert.equal(store.models[0]!.model.paths().length, before);
+  },
+
+  async 'only tables and views can be renamed'() {
+    const { contributes } = vscode.extensions.getExtension('fykcz.d2-psql-model')!.packageJSON;
+    const { when } = contributes.menus['view/item/context'].find(({ command }: { command: string }) => command === 'd2PsqlModel.tree.rename');
+    const pattern = new RegExp(/viewItem =~ \/(.+)\//.exec(when)![1]!);
+    const isOffered = (...path: string[]) => pattern.test(tree.getTreeItem(element(...path)).contextValue!);
+    assert.ok(isOffered('ShopDB', 'public', 'customer'));
+    assert.ok(!isOffered('ShopDB'));
+    assert.ok(!isOffered('ShopDB', 'public'));
   },
 
   async 'filter'() {
@@ -231,6 +300,65 @@ const treeTests: Tests = {
   },
 };
 
+/** Waits for a picture drawn by the real `d2`, which must be installed. */
+async function expectPicture(title: string, tables: number): Promise<void> {
+  await waitFor(() => (preview.state.title === title && preview.state.clickableTables === tables) || preview.state.error !== '');
+  assert.deepEqual({ ...preview.state }, { title, error: '', clickableTables: tables });
+}
+
+const previewTests: Tests = {
+  async 'diagram, neighborhood and back'() {
+    await vscode.window.showTextDocument(vscode.Uri.file(file('ShopDB/public/diagrams/Invoicing.d2')));
+    await vscode.commands.executeCommand('d2PsqlModel.preview');
+    await expectPicture('Invoicing', 9);
+    await preview.receive({ type: 'show', table: 'stock' });
+    await expectPicture('stock – neighborhood', 4);
+    await preview.receive({ type: 'back' });
+    await expectPicture('Invoicing', 9);
+  },
+
+  async 'button in the editor title and context menu of the tree'() {
+    // VS Code passes the address of the file and the editor group to buttons in the title.
+    const uri = vscode.Uri.file(file('ShopDB/public/diagrams/Stock.d2'));
+    await vscode.commands.executeCommand('d2PsqlModel.preview', uri, { groupId: 0, editorIndex: 0 });
+    await expectPicture('Stock', 6);
+    await waitFor(() => tree.getChildren().length > 0);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.preview', element('ShopDB', 'public', 'stock'));
+    await expectPicture('stock – neighborhood', 4);
+    await vscode.commands.executeCommand('d2PsqlModel.tree.preview', element('ShopDB', 'public', 'diagrams', 'Invoicing'));
+    await expectPicture('Invoicing', 9);
+  },
+
+  async 'opening the definition keeps the preview'() {
+    await preview.receive({ type: 'open', table: 'document' });
+    assert.ok(activePath().endsWith('/documents/tables/document.d2'));
+    assert.equal(preview.state.title, 'Invoicing');
+  },
+
+  async 'unsaved changes are drawn'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/diagrams/Invoicing.d2'));
+    const line = document.getText().split(/\r?\n/).findIndex(text => text.includes('placeholders'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(line, 0), '...@../tables/product\n');
+    await vscode.workspace.applyEdit(edit);
+    await expectPicture('Invoicing', 10);
+  },
+
+  async 'an error of d2 is shown'() {
+    const document = await vscode.workspace.openTextDocument(file('ShopDB/public/diagrams/Invoicing.d2'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(0, 0), 'x: {\n');
+    await vscode.workspace.applyEdit(edit);
+    await waitFor(() => preview.state.error !== '');
+    assert.match(preview.state.error, /Invoicing\.d2/);
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await waitFor(() => preview.state.error === '');
+    await expectPicture('Invoicing', 9);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+};
+
 /** Checks of any model that is expected to have no findings; the output does not contain its names. */
 const external: Tests = {
   async 'no findings, complete tree, working code lens and hover'() {
@@ -262,6 +390,92 @@ const external: Tests = {
   },
 };
 
+/** A separate group, because VS Code watches directories of the model while it validates links. */
+const renaming: Tests = {
+  async 'rename a table there and back'() {
+    const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter(path => /\.\w+$/.test(path)).sort().map(path => [path, readFileSync(file(path), 'utf8')]));
+    const original = snapshot();
+    const confirm = async (from: string, to: string, updateLinks: 'always' | undefined) => {
+      await waitFor(() => tree.getChildren().length > 0 && !!store.models[0]!.model.relationAt(`ShopDB/public/tables/${from}.d2`));
+      await pause(500);
+      await updateLinksInMarkdown(updateLinks);
+      const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('ShopDB', 'public', from), to);
+      await pause(1500);
+      assert.ok(existsSync(file(`ShopDB/public/tables/${from}.d2`)), 'Nothing changes before the preview is confirmed');
+      await vscode.commands.executeCommand('refactorPreview.apply');
+      await running;
+      await waitFor(() => existsSync(file(`ShopDB/public/tables/${to}.d2`)));
+      await pause(1500);
+    };
+
+    await confirm('customer', 'client', 'always');
+    // The list of remaining mentions opens over the renamed table.
+    await waitFor(() => activePath().endsWith('/tables/client.d2'));
+    assert.ok(activePath().endsWith('/tables/client.d2'));
+    await expectFindings();
+    await waitFor(() => vscode.workspace.textDocuments.every(document => !document.isDirty));
+    const renamed = snapshot();
+    assert.match(renamed[join('ShopDB', 'public', 'README.md')]!, /\| \[client\]\(\.\/tables\/client\.md\) \| Odběratel zboží \|/);
+    assert.equal(Object.keys(renamed).filter(path => /customer\.(d2|md|settings)/.test(path)).length, 0);
+    assert.match(renamed[join('LogDB', 'public', 'tables', 'event_log.d2')]!, /event_log <-> client:/);
+
+    // `client` is mentioned nowhere else, so the preview has nothing to confirm and still has to appear.
+    await confirm('client', 'customer', undefined);
+    await expectFindings();
+    await waitFor(() => JSON.stringify(snapshot()) === JSON.stringify(original));
+    assert.deepEqual(snapshot(), original);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+
+  async 'new database and schema'() {
+    const readme = file('README.md');
+    const original = readFileSync(readme, 'utf8');
+    writeFileSync(readme, `${original}\n## Databáze a schémata\n\n| Databáze | Schéma | Obsah |\n|---|---|---|\n`
+      + '| `ShopDB` | [public](./ShopDB/public/README.md) | Obchod |\n');
+    const { root: modelRoot } = store.models[0]!;
+    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'public', description: 'Dočasná data' });
+    assert.ok(activePath().endsWith('/TempDB/public/README.md'));
+    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'jobs', description: 'Úlohy' });
+    for (const directory of ['diagrams', 'tables', 'views']) assert.ok(existsSync(file(`TempDB/public/${directory}/.gitkeep`)));
+    assert.match(readFileSync(readme, 'utf8'), /\| `TempDB` \| \[jobs\]\(\.\/TempDB\/jobs\/README\.md\) \| Úlohy \|/);
+    await waitFor(() => tree.getChildren().some(({ node, children }) => node?.label === 'TempDB' && children.length === 2));
+    assert.equal(tree.getTreeItem(element('TempDB')).contextValue, 'database');
+    assert.equal(tree.getTreeItem(element('TempDB', 'jobs')).contextValue, 'schema');
+    await expectFindings();
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await remove(file('TempDB'));
+    writeFileSync(readme, original);
+    await waitFor(() => !tree.getChildren().some(({ node }) => node?.label === 'TempDB'));
+    await expectFindings();
+  },
+
+  async 'the preview lists only files that change'() {
+    const { root: modelRoot, model } = store.models[0]!;
+    const read = (path: string) => existsSync(file(path)) ? readFileSync(file(path), 'utf8') : undefined;
+    const documents = new Map(model.paths().filter(path => path.endsWith('.md')).map(path => [path, read(path)!]));
+    const plan = planRename(model, model.relationAt('ShopDB/public/tables/customer.d2')!, 'client', documents);
+    // Without anything to confirm an entry that changes nothing is added.
+    const changes = plan.changes.filter(({ kind }) => kind === 'model');
+    const listed = createEdit(modelRoot, { changes, files: [] }).entries().map(([uri]) => uri.fsPath.toLowerCase());
+    const changed = new Set(changes.map(({ path }) => file(path).toLowerCase()));
+    assert.ok(listed.length > 0);
+    assert.deepEqual(listed.filter(path => !changed.has(path)), []);
+  },
+
+  async 'rename with F2'() {
+    const range = await at<{ range: vscode.Range; placeholder: string }>('vscode.prepareRename', INVOICE, 'customer: customer_id');
+    assert.equal(range.placeholder, 'customer');
+    const document = await vscode.workspace.openTextDocument(file(INVOICE));
+    const rename = (name: string) => vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider', document.uri, range.range.start, name);
+    assert.ok((await rename('client')).entries().length > 5);
+    await assert.rejects(Promise.resolve(rename('product')), /already exists/);
+    await assert.rejects(at('vscode.prepareRename', INVOICE, 'due_date'));
+  },
+};
+
 const changes: Tests = {
   async 'unsaved text has precedence over the disk'() {
     const document = await vscode.workspace.openTextDocument(file(PRODUCT));
@@ -284,6 +498,146 @@ const changes: Tests = {
     restore();
 
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await expectFindings();
+  },
+
+  async 'new table and view'() {
+    const readme = file('ShopDB/documents/README.md');
+    const original = readFileSync(readme, 'utf8');
+    const gitkeep = file('ShopDB/documents/views/.gitkeep');
+    assert.ok(existsSync(gitkeep));
+    const schema = { database: 'ShopDB', schema: 'documents', description: 'Popis položky', hasAuditColumns: true };
+    await applyCreation(store.models[0]!, { ...schema, kind: 'table', name: 'archive' });
+    assert.ok(activePath().endsWith('/documents/tables/archive.d2'));
+    await applyCreation(store.models[0]!, { ...schema, kind: 'view', name: 'archive_view' });
+    assert.ok(!existsSync(gitkeep));
+    assert.match(readFileSync(readme, 'utf8'), /## Tabulky[^#]*\[archive\][^#]*\[document\][^#]*## Pohledy[^#]*\[archive_view\]/);
+    await waitFor(() => store.models[0]!.model.relations.some(({ name }) => name === 'archive_view'));
+    await pause(500);
+    assert.deepEqual(findings(), []);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    for (const path of ['tables/archive', 'views/archive_view']) {
+      for (const extension of ['d2', 'md']) rmSync(file(`ShopDB/documents/${path}.${extension}`));
+    }
+    writeFileSync(readme, original);
+    await expectFindings();
+  },
+
+  async 'new model in a workspace without one'() {
+    const moved = join(dirname(workspace), 'moved-model');
+    await rename(root, moved);
+    await waitFor(() => store.models.length === 0);
+    assert.equal(store.models.length, 0);
+    const workspaceUri = vscode.Uri.file(workspace);
+    await applySchema(store, workspaceUri, { database: 'FirstDB', schema: 'public', description: 'První data' });
+    assert.equal(store.models.length, 1);
+    await applyCreation(store.models[0]!, {
+      database: 'FirstDB', schema: 'public', kind: 'table', name: 'item', description: 'Položka', hasAuditColumns: true,
+    });
+    await waitFor(() => store.models[0]!.model.relations.length === 1);
+    await expectFindings();
+    assert.match(readFileSync(join(workspace, 'README.md'), 'utf8'), /\[public\]\(\.\/FirstDB\/public\/README\.md\) \| První data/);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    for (const path of ['FirstDB', 'common', 'README.md']) await remove(join(workspace, path));
+    await rename(moved, root);
+    await waitFor(() => store.models[0]?.root.fsPath.toLowerCase() === root.toLowerCase());
+    assert.equal(store.models.length, 1);
+    await expectFindings();
+  },
+
+  async 'saving D2 updates the documentation'() {
+    const path = PRODUCT.replace('.d2', '.md');
+    const [originalD2, originalMd] = [PRODUCT, path].map(item => readFileSync(file(item), 'utf8'));
+    const document = await vscode.workspace.openTextDocument(file(PRODUCT));
+    const replace = async (from: string, to: string) => {
+      const offset = document.getText().indexOf(from);
+      assert.ok(offset >= 0, from);
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, new vscode.Range(document.positionAt(offset), document.positionAt(offset + from.length)), to);
+      await vscode.workspace.applyEdit(edit);
+      await document.save();
+    };
+    const expectRow = async (row: string) => {
+      await waitFor(() => readFileSync(file(path), 'utf8').includes(row));
+      assert.ok(readFileSync(file(path), 'utf8').includes(row), row);
+    };
+    await replace('  weight:', '  color: text {constraint: [null]}\n  weight:');
+    await expectRow('| color | text | null |  |');
+    await replace('  color: text {constraint: [null]}', '  color: text {constraint: [null]} # Barva');
+    await expectRow('| color | text | null | Barva |');
+    await replace('# Barva', '# Barva zboží');
+    await expectRow('| color | text | null | Barva zboží |');
+    await expectFindings();
+
+    await configure('updateDocumentationOnSave', false);
+    await replace('# Barva zboží', '# Odstín');
+    await pause(500);
+    await expectRow('| Barva zboží |');
+    await configure('updateDocumentationOnSave', undefined);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    writeFileSync(file(PRODUCT), originalD2!);
+    writeFileSync(file(path), originalMd!);
+    await waitFor(() => store.models[0]!.model.text(path) === document.getText());
+    await expectFindings();
+  },
+
+  async 'foreign key: semicolon, edge and relationships in the documentation'() {
+    const path = PRODUCT.replace('.d2', '.md');
+    const [originalD2, originalMd] = [PRODUCT, path].map(item => readFileSync(file(item), 'utf8'));
+    const document = await vscode.workspace.openTextDocument(file(PRODUCT));
+    const line = document.getText().split(/\r?\n/).findIndex(text => text.startsWith('  weight:'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(line, 0), '  owner_id: uuid {constraint: [null; foreign_key: customer.id]} # Vlastník\n');
+    await vscode.workspace.applyEdit(edit);
+    await document.save();
+    const fix = async (code: string, title: string) => {
+      const find = () => vscode.languages.getDiagnostics(document.uri).find(item => item.code === code);
+      await waitFor(() => !!find());
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider', document.uri, find()!.range, vscode.CodeActionKind.QuickFix.value);
+      const action = actions.find(item => item.title.includes(title));
+      assert.ok(action?.edit, title);
+      await vscode.workspace.applyEdit(action.edit);
+      await document.save();
+      // Older findings must not be mistaken for those of the new text.
+      await pause(800);
+    };
+    await fix('M106', 'semicolon');
+    await fix('M104', 'Add edge to "customer"');
+    assert.match(document.getText(), /product <-> customer: owner_id = id \{\r?\n  class: many_to_one\r?\n\}/);
+    await expectFindings();
+    await waitFor(() => readFileSync(file(path), 'utf8').includes('- **product** → **[customer](./customer.md)**: `owner_id` = `id`'));
+    const documentation = readFileSync(file(path), 'utf8');
+    assert.match(documentation, /## Vztahy\r?\n\r?\n- \*\*product\*\* → \*\*\[customer\]\(\.\/customer\.md\)\*\*: `owner_id` = `id`/);
+    assert.match(documentation, /\| owner_id \| uuid \| null, foreign_key \(`customer\.id`\) \| Vlastník \|/);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    writeFileSync(file(PRODUCT), originalD2!);
+    writeFileSync(file(path), originalMd!);
+    await waitFor(() => store.models[0]!.model.text(path)!.length === originalMd!.length);
+    await expectFindings();
+  },
+
+  async 'quick fix of the documentation'() {
+    const path = 'ShopDB/public/tables/product.md';
+    const restore = replaceOnDisk(path, '| varchar(20) | not null |', '| varchar(30) | null |');
+    await expectFindings('M203 product.md:12', 'M203 product.md:12');
+    const document = await vscode.workspace.openTextDocument(file(path));
+    const [diagnostic] = vscode.languages.getDiagnostics(document.uri);
+    const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider', document.uri, diagnostic!.range, vscode.CodeActionKind.QuickFix.value);
+    const action = actions.find(({ title }) => title.includes('Sloupce'));
+    assert.ok(action?.edit);
+    await vscode.workspace.applyEdit(action.edit);
+    assert.match(document.getText(), /\| code \| varchar\(20\) \| not null \|/);
+    await expectFindings();
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    restore();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await expectFindings();
   },
 
@@ -356,12 +710,13 @@ const changes: Tests = {
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('fykcz.d2-psql-model');
   assert.ok(extension);
-  ({ tree } = await extension.activate() as { tree: ModelTree });
+  ({ store, tree, preview } = await extension.activate() as { store: ModelStore; tree: ModelTree; preview: ModelPreview });
 
-  const tests = { navigation, tree: treeTests, changes, external }[process.env.TEST_GROUP!]
-    ?? { ...navigation, ...treeTests, ...changes };
+  const tests = { navigation, tree: treeTests, preview: previewTests, changes, renaming, external }[process.env.TEST_GROUP!]
+    ?? { ...navigation, ...treeTests, ...previewTests, ...changes, ...renaming };
   // The tests share one workspace, so a failed one would break those behind it.
   for (const [name, test] of Object.entries(tests)) {
+    if (process.env.TEST_NAME && !name.includes(process.env.TEST_NAME)) continue;
     try {
       await test();
     } catch (error) {

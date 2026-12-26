@@ -1,5 +1,7 @@
 import { posix } from 'node:path';
 import type { Row, Span, Table } from './d2';
+import { documentedNullability, normalizeType } from './documentation';
+import { relationshipLink } from './relationships';
 import { findLinks, findSection, plainText, type MdFile, type MdLink, type MdSection } from './markdown';
 import { importPath, isLogical, resolvePath, type Diagram, type Model, type Relation } from './model';
 
@@ -192,6 +194,10 @@ function checkForeignKeys(model: Model, relation: Relation, report: Report): voi
       continue;
     }
     const written = `${target.table.text}.${target.column.text}`;
+    if (foreignKey.isMisspelled) {
+      report('M106', path, foreignKey.span, `Write a semicolon after "foreign_key": "foreign_key; ${written}"`);
+      continue;
+    }
     const span = { ...target.table.span, end: target.column.span.end };
     const targets = model.resolve(target.table.text, relation);
     if (!targets.some(t => t.table && findColumn(t.table, target.column.text))) {
@@ -288,9 +294,7 @@ function checkRelationships(model: Model, relation: Relation, md: MdFile, mdPath
   const section = findSection(md, 'Vztahy');
   const documented = new Map<string, MdLink>();
   for (const line of section?.text ?? []) {
-    // "- **source** → **[target](./target.md)**: free text"
-    const match = /^[-*]\s+.*?→\s*/.exec(line.text);
-    const link = match && findLinks(line).find(l => l.span.start - line.span.start <= match[0].length + 2);
+    const link = relationshipLink(line);
     if (link) documented.set(resolvePath(mdPath, link.target), link);
   }
 
@@ -491,16 +495,6 @@ function listedLinks(section: MdSection | undefined, mdPath: string): Map<string
   const cells = section?.tables[0]?.rows.flatMap(row => row.cells[0] ?? []);
   const links = (cells ?? section?.text ?? []).flatMap(token => findLinks(token)[0] ?? []);
   return new Map(links.map(link => [resolvePath(mdPath, link.target), link]));
-}
-
-/** Whitespace around punctuation has no meaning: `numeric(10,2)` equals `numeric(10, 2)`. */
-function normalizeType(type: string): string {
-  return type.replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim();
-}
-
-function documentedNullability(constraints: string): 'null' | 'not null' | undefined {
-  const items = constraints.split(/[,;]/).map(item => plainText(item.trim()).toLowerCase());
-  return items.includes('not null') ? 'not null' : items.includes('null') ? 'null' : undefined;
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {

@@ -35,6 +35,8 @@ export interface ForeignKey {
   span: Span;
   /** Missing when `foreign_key` is not followed by `table.column`. */
   target?: { table: Token; column: Token };
+  /** Written as `foreign_key: table.column`; the correct separator is a semicolon. */
+  isMisspelled?: boolean;
 }
 
 export type RowKind = 'column' | 'index' | 'hypertable';

@@ -18,7 +18,7 @@ Mimo rozsah: vlastní zvýrazňování syntaxe a obecný náhled D2 (zajišťuje
 - **Do modelu se nepřidávají technické značky.** Žádný atribut `link` v D2 a žádné technické komentáře v D2. Komentáře v D2 jsou popisy tabulek a sloupců, rozšíření je tak čte.
 - **YAML hlavička v MD se zatím nepoužívá.** Viz otevřené otázky.
 - **Diagram je samostatná vizualizace** vazeb mezi vyjmenovanými tabulkami. Tabulky nevlastní ani netřídí: tabulka může být v libovolném počtu diagramů i v žádném. Jediné zařazení tabulky je databáze a schéma.
-- **První verze soubory modelu jen čte.** Mění je až funkce verze 2, vždy na výslovný příkaz.
+- **První verze soubory modelu jen čte.** Mění je až funkce verze 1.1, a to na výslovný příkaz. Jedinou výjimkou jsou kapitoly Sloupce a Vztahy, které se aktualizují při uložení D2.
 - **Žádná data z reálných modelů v tomto repozitáři.** Testy používají malý vymyšlený model. Skutečný model slouží jen k ruční kontrole, jen ke čtení, a jeho názvy, obsah ani cesty se sem nezapisují.
 
 ## 3. Struktura modelu
@@ -146,7 +146,7 @@ Dokumentace diagramu (`<Diagram>.md`) má v kapitole `## Tabulky` seznam všech 
 
 Sloupec Omezení má v MD jiný zápis než v D2. Porovnává se jen `null` / `not null`.
 
-## 5. Verze 1
+## 5. Verze 1.0
 
 ### 5.1 Navigace
 
@@ -181,7 +181,7 @@ Výsledky jsou v panelu Problems, u konkrétního řádku. Aktualizují se při 
 | `M103` | Sloupec vazby neexistuje ve zdrojové nebo cílové tabulce                              | chyba     |
 | `M104` | `foreign_key` bez vazby                                                               | chyba     |
 | `M105` | Fyzická vazba, jejíž sloupec nemá `foreign_key`                                       | chyba     |
-| `M106` | Cíl za `foreign_key` chybí, neexistuje nebo neodpovídá vazbě                          | chyba     |
+| `M106` | Cíl za `foreign_key` chybí, není oddělený středníkem, neexistuje nebo neodpovídá vazbě | chyba     |
 | `M201` | Tabulka nemá MD                                                                       | chyba     |
 | `M202` | Sloupce v MD se liší od D2 (chybí, přebývají, pořadí)                                 | varování  |
 | `M203` | Typ nebo `null` / `not null` v MD se liší od D2                                       | varování  |
@@ -202,16 +202,21 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 
 ## 6. Další verze
 
-## 6.1 Verze 2
+## 6.1 Verze 1.1
 
-- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Zařazení do diagramů je volitelné, vybírá se ze seznamu.
-- **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn.
-- **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají.
+- **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Spouští se z kontextové nabídky schématu nebo příkazem, zadává se název a krátký popis. V README se zařadí podle abecedy, do diagramů se nezařazuje. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá. Pohled má jen `id` a v definici SQL `-- TODO`. S prvním souborem se smaže `.gitkeep`.
+- **Nová databáze a schéma:** nová databáze má schéma `public`. Schéma dostane adresáře `diagrams`, `tables` a `views` s `.gitkeep` a README. Do přehledu ve společném README se přidá řádek s krátkým popisem, na který se rozšíření zeptá. Databáze se zakládá tlačítkem + v záhlaví panelu, z kontextové nabídky databáze nebo příkazem (prázdná oblast stromu nabídku ve VS Code mít nemůže), schéma z kontextové nabídky databáze nebo příkazem. Když ve workspace žádný model není, založí se v jeho kořeni i `common/` a společné README. Prázdné schéma je ve stromu vidět. Přejmenovat databázi ani schéma rozšíření neumí.
+- **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění. Spouští se klávesou F2 na názvu v D2 nebo z kontextové nabídky stromu. Přejmenuje i seed a JSON schémata včetně odkazů. Výskyty ve zpětných apostrofech nemění, po přejmenování zobrazí seznam souborů MD, kde zůstaly. Komentáře v D2 nemění. Když je zapnuté `markdown.updateLinksOnFileMove.enabled`, přejmenují se soubory MD až po potvrzení a mimo náhled, protože VS Code by jinak odkazy opravoval podruhé podle zastaralých pozic a poškodil je.
+- **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají. Popis nového řádku je komentář z D2, u `id`, auditních sloupců a indexů bez komentáře ustálený text. Sloupec přejmenovaný v D2 se pozná podle stejné pozice a typu a popis si ponechá. V omezeních se mění jen `null` / `not null`.
+- **Aktualizace MD při uložení D2:** uložení tabulky nebo pohledu upraví kapitolu Sloupce stejně jako rychlá oprava. Navíc převezme změněná omezení a změněný komentář, ten ale jen tehdy, když je popis v MD prázdný nebo odpovídal předchozímu komentáři. Vlastní popis v MD zůstává. Když D2 obsahuje řádek, kterému parser nerozumí, neaktualizuje se nic. Sloupec, který se po odebrání vrátí, dostane svůj popis zpět, dokud je VS Code otevřený. MD se rovnou uloží, pokud v něm nebyly neuložené změny. Vypíná se nastavením `d2PsqlModel.updateDocumentationOnSave`.
+- **Vztahy při uložení D2** (i jako rychlá oprava k `M204`): nová vazba dostane řádek ``- **zdroj** → **[cíl](./cíl.md)**: `sloupec` = `cílový_sloupec` ``, řádek zrušené vazby se odebere, vlastní texty a pořadí ostatních zůstanou. Chybějící kapitola se založí na konci, prázdná se odebere. Tabulka se převede na seznam, jen když každý její řádek odkazuje na cíl některé vazby. Když cíl vazby neexistuje nebo není jednoznačný, nemění se nic.
+- **Vazba z cizího klíče** (rychlá oprava k `M104`): doplní blok vazby i s `class`. Unikátní sloupec nebo celý primární klíč dostane `one_to_one_opt`, cíl, na který vede většina vazeb jako `link_to_list_item`, tuto třídu, jinak `many_to_one`. Úplný složený klíč tvoří jednu vazbu.
+- **Středník za `foreign_key`** (rychlá oprava k `M106`): zápis `foreign_key: tabulka.sloupec` se ohlásí srozumitelně a opraví.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
-- **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje.
-- **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů.
+- **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje. Klik na tabulku ukáže její okolí, dvojklik otevře její D2. Náhled zobrazuje i neuložené změny.
+- **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů: tabulek, na které odkazuje, a tabulek, které odkazují na ni.
 
-## 6.2 Verze 3
+## 6.2 Verze 1.2
 
 - **Formulář na vytváření/editaci tabulek:** editaci tabulky umožnit i pomocí formuláře.
   
@@ -249,11 +254,11 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - Dvě oddělené části:
   - `src/core` — parser, index modelu, kontroly. **Nesmí importovat `vscode`**, používá ho i příkazová řádka.
   - `src/extension` — napojení na VS Code.
-- **Vlastní parser** podmnožiny D2 z kapitoly 4. `d2` CLI není pro verzi 1 potřeba. Parser vrací pozice (řádek, sloupec) a na neznámém řádku nespadne, jen ho ohlásí jako `M003`.
+- **Vlastní parser** podmnožiny D2 z kapitoly 4. `d2` CLI není pro verzi 1.0 potřeba. Parser vrací pozice (řádek, sloupec) a na neznámém řádku nespadne, jen ho ohlásí jako `M003`.
 - **Index v paměti:** po startu se načte celý model, při změně jen dotčený soubor. Z odchozích vazeb index průběžně sestavuje i obrácený směr (příchozí vazby). Neuložený obsah editoru má přednost před diskem.
-- **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`.
+- **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`, nebo spuštěním příkazu.
 - Jazyk `d2` registruje rozšíření `terrastruct.d2`. Nedeklarovat ho znovu; poskytovatele registrovat podle cesty (`**/*.d2`), aby fungovaly i bez něj.
-- Na Windows musí `d2` dostat absolutní cestu, s relativní selže import `../` (verze 2).
+- Na Windows musí `d2` dostat absolutní cestu s dopřednými lomítky (`C:/…`), jinak selže import `../` (verze 1.1).
 - Texty rozhraní jsou v angličtině.
 
 ## 8. Testy a převzetí
@@ -262,7 +267,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - Každá kontrola má test, který nález vyvolá, a test, kdy nález být nemá.
 - Test s konci řádků CRLF i LF.
 
-Verze 1 je hotová, když:
+Verze 1.0 je hotová, když:
 
 1. Testy projdou a `.vsix` jde nainstalovat.
 2. Navigace, strom i kontrola fungují na skutečném modelu (cca 155 tabulek a pohledů, 36 diagramů).

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative } from 'node:path';
 import * as vscode from 'vscode';
@@ -87,7 +88,11 @@ export class ModelStore implements vscode.Disposable {
       if (result.status === 'fulfilled') this.loaded.push(result.value);
       else this.log.error(`Cannot load model ${roots[i]!.fsPath}`, result.reason);
     });
-    for (const document of vscode.workspace.textDocuments) this.setText(document);
+    for (const document of vscode.workspace.textDocuments) {
+      // Documents of deleted files stay in memory for a while and must not return to the model.
+      const file = this.locate(document.uri);
+      if (file && (file.model.has(file.path) || document.isDirty || existsSync(document.uri.fsPath))) this.setText(document);
+    }
     this.log.info(`Loaded ${this.loaded.length} model(s) in ${Math.round(performance.now() - started)} ms`);
     this.changed.fire();
   }
@@ -165,14 +170,21 @@ export class ModelStore implements vscode.Disposable {
     }
     const text = await readFile(uri.fsPath, 'utf8').catch(() => undefined);
     // The document may have been opened or the models reloaded in the meantime.
-    if (this.locate(uri)?.model !== file.model || this.isOpen(uri)) return;
+    if (this.locate(uri)?.model !== file.model) return;
+    const document = this.findOpen(uri);
+    if (document) {
+      // VS Code keeps documents open for a while after their editors are closed, even when the file is
+      // deleted. The text has to return to the model when such a file appears again.
+      if (text !== undefined) this.useDocument(document);
+      return;
+    }
     if (text === undefined) file.model.removeFile(file.path);
     else file.model.setFile(file.path, text);
     this.changed.fire();
   }
 
-  private isOpen(uri: vscode.Uri): boolean {
-    return vscode.workspace.textDocuments.some(document => !document.isClosed && document.uri.fsPath === uri.fsPath);
+  private findOpen(uri: vscode.Uri): vscode.TextDocument | undefined {
+    return vscode.workspace.textDocuments.find(document => !document.isClosed && document.uri.fsPath === uri.fsPath);
   }
 
   private useDocument(document: vscode.TextDocument): void {

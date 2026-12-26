@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { completionsAt, type CompletionKind } from '../core/completion';
 import type { Row, Table } from '../core/d2';
 import type { Model, Relation } from '../core/model';
 import {
@@ -22,6 +23,9 @@ export function registerProviders(store: ModelStore): vscode.Disposable {
     vscode.languages.registerHoverProvider(D2_FILES, {
       provideHover: (document, position) => provideHover(store, document, position),
     }),
+    vscode.languages.registerCompletionItemProvider(D2_FILES, {
+      provideCompletionItems: (document, position) => provideCompletions(store, document, position),
+    }, ' ', '.', '(', '['),
     vscode.languages.registerCodeLensProvider(D2_FILES, {
       onDidChangeCodeLenses: store.onDidChange,
       provideCodeLenses: document => provideCodeLenses(store, document),
@@ -96,6 +100,33 @@ function rowHover(relation: Relation, { name, type, constraints, description }: 
 
 function markdown(...paragraphs: (string | false | undefined)[]): vscode.MarkdownString {
   return new vscode.MarkdownString(paragraphs.filter(Boolean).join('\n\n'));
+}
+
+const COMPLETION_KINDS: Record<CompletionKind, vscode.CompletionItemKind> = {
+  table: vscode.CompletionItemKind.Struct,
+  column: vscode.CompletionItemKind.Field,
+  edge: vscode.CompletionItemKind.Reference,
+  class: vscode.CompletionItemKind.EnumMember,
+  type: vscode.CompletionItemKind.TypeParameter,
+  keyword: vscode.CompletionItemKind.Keyword,
+};
+
+function provideCompletions(
+  store: ModelStore, document: vscode.TextDocument, position: vscode.Position,
+): vscode.CompletionItem[] | undefined {
+  const file = store.locate(document.uri);
+  const completions = file && completionsAt(file.model, file.path, position);
+  if (!completions) return undefined;
+  const inserting = new vscode.Range(position.line, completions.start, position.line, position.character);
+  const replacing = inserting.with({ end: position.with({ character: completions.end }) });
+  return completions.items.map(({ label, kind, detail, description }, i) => {
+    const item = new vscode.CompletionItem({ label, description: detail }, COMPLETION_KINDS[kind]);
+    item.range = { inserting, replacing };
+    item.documentation = description && new vscode.MarkdownString(descriptionToMarkdown(description));
+    // Keeps the order of items, VS Code would sort them alphabetically.
+    item.sortText = String(i).padStart(5, '0');
+    return item;
+  });
 }
 
 function provideCodeLenses(store: ModelStore, document: vscode.TextDocument): vscode.CodeLens[] {
