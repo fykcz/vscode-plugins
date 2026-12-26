@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -81,7 +82,8 @@ async function updateLinksInMarkdown(value: 'always' | undefined): Promise<void>
   // The validation makes VS Code remember links of all files.
   await configuration.update('validate.enabled', value && true, vscode.ConfigurationTarget.Workspace);
   if (!value) return;
-  await vscode.window.showTextDocument(vscode.Uri.file(file('ShopDB/public/tables/product.md')));
+  const [path] = await vscode.workspace.findFiles('**/public/tables/product.md');
+  await vscode.window.showTextDocument(path!);
   await pause(3000);
 }
 
@@ -380,7 +382,7 @@ const external: Tests = {
 
 /** VS Code tries to rename a locked directory repeatedly, which is slow, so this group runs only on request. */
 const locked: Tests = {
-  async 'discarded preview changes nothing, a locked directory is reported'() {
+  async 'discarded preview changes nothing, a directory in use is moved, a locked file is reported'() {
     await waitFor(() => tree.getChildren().length > 0);
     const rename = async (action: string) => {
       const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('LogDB'), 'OtherDB');
@@ -390,12 +392,29 @@ const locked: Tests = {
       await running;
     };
     await rename('refactorPreview.discard');
-    // The working directory of a running program cannot be renamed in Windows.
-    const program = spawn(process.env.ComSpec ?? 'cmd', ['/c', 'pause'], { cwd: file('LogDB/public'), stdio: ['pipe', 'ignore', 'ignore'] });
-    await assert.rejects(rename('refactorPreview.apply'), /could not be renamed/);
-    program.kill();
     assert.ok(!existsSync(file('OtherDB')));
     assert.match(readFileSync(file('LogDB/public/README.md'), 'utf8'), /LogDB/);
+
+    const files = () => readdirSync(file('LogDB'), { recursive: true, encoding: 'utf8' }).filter(path => /\.\w+$/.test(path)).sort();
+    writeFileSync(file('LogDB/public/used.txt'), '');
+    const original = files();
+    const locker = spawn('powershell', ['-NoProfile', '-Command',
+      "$f = [IO.File]::Open($env:LOCKED, 'Open', 'Read', 'None'); 'locked'; Start-Sleep 300"],
+    { env: { ...process.env, LOCKED: file('LogDB/public/used.txt') }, stdio: ['ignore', 'pipe', 'ignore'] });
+    await once(locker.stdout, 'data');
+    await assert.rejects(rename('refactorPreview.apply'), /could not be renamed/);
+    assert.deepEqual(files(), original, 'Files moved before the failure are returned');
+    assert.ok(!existsSync(file('OtherDB')));
+    locker.kill();
+    await once(locker, 'exit');
+
+    // The working directory of a running program cannot be renamed in Windows, its files can be moved.
+    const program = spawn(process.env.ComSpec ?? 'cmd', ['/c', 'pause'], { cwd: file('LogDB/public'), stdio: ['pipe', 'ignore', 'ignore'] });
+    await once(program, 'spawn');
+    await rename('refactorPreview.apply');
+    assert.deepEqual(files(), []);
+    assert.deepEqual(readdirSync(file('OtherDB'), { recursive: true, encoding: 'utf8' }).filter(path => /\.\w+$/.test(path)).sort(), original);
+    program.kill();
   },
 };
 
@@ -497,6 +516,38 @@ const renaming: Tests = {
     writeFileSync(readme, original);
     await waitFor(() => !tree.getChildren().some(({ node }) => node?.label === 'ThirdDB'));
     await expectFindings();
+  },
+
+  async 'rename a database whose directories VS Code watches'() {
+    const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter(path => /\.\w+$/.test(path)).sort().map(path => [path, readFileSync(file(path), 'utf8')]));
+    const original = snapshot();
+    const confirm = async (from: string, to: string, updateLinks: 'always' | undefined) => {
+      await updateLinksInMarkdown('always');
+      await vscode.workspace.getConfiguration('markdown')
+        .update('updateLinksOnFileMove.enabled', updateLinks, vscode.ConfigurationTarget.Workspace);
+      await waitFor(() => tree.getChildren().some(({ node }) => node?.label === from));
+      // Links are validated in open documents, their targets are then watched.
+      await vscode.window.showTextDocument(vscode.Uri.file(file(`${from}/public/README.md`)), { preview: false });
+      await pause(3000);
+      if (process.platform === 'win32') assert.throws(() => renameSync(file(from), file(to)), /EPERM/);
+      const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element(from), to);
+      await pause(1500);
+      await vscode.commands.executeCommand('refactorPreview.apply');
+      await running;
+      await pause(1500);
+      assert.ok(!existsSync(file(from)), 'Nothing remains in the old place');
+      await waitFor(() => vscode.workspace.textDocuments.every(({ isDirty }) => !isDirty));
+      await expectFindings();
+      assert.ok(vscode.workspace.textDocuments.some(({ uri }) => uri.fsPath.toLowerCase() === file(`${to}/public/README.md`).toLowerCase()));
+    };
+    await confirm('ShopDB', 'StoreDB', 'always');
+    assert.doesNotMatch(readFileSync(file('StoreDB/public/README.md'), 'utf8'), /ShopDB/);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await confirm('StoreDB', 'ShopDB', undefined);
+    assert.deepEqual(snapshot(), original);
+    await updateLinksInMarkdown(undefined);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   },
 
   async 'rename with F2'() {
