@@ -35,7 +35,7 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     const { changes, files } = planRename(loaded.model, relation, name, await readDocuments(loaded));
     const silent = updatesMarkdownLinks(loaded.root) ? files.filter(({ from }) => from.endsWith('.md')) : [];
     checkSaved(loaded.root, silent);
-    const edit = createEdit(loaded.root, { changes, files: files.filter(item => !silent.includes(item)) }, relation.path);
+    const edit = createEdit(loaded.root, { changes, files: files.filter(item => !silent.includes(item)) });
     pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name), silent };
     return edit;
   };
@@ -50,7 +50,7 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     const plan = planDatabaseRename(loaded.model, database, name, await readDocuments(loaded));
     checkSaved(root, plan.files);
     // When a directory cannot be renamed within the edit, VS Code does not save the changed texts, so it follows after them.
-    const edit = createEdit(root, { ...plan, files: [] }, 'common/header.d2');
+    const edit = createEdit(root, { ...plan, files: [] });
     // Without any text there is nothing to preview, e.g. when only the directory remained after a previous failure.
     if (plan.changes.length > 0 && !await vscode.workspace.applyEdit(edit, { isRefactoring: true })) return;
     try {
@@ -128,13 +128,14 @@ function askForName(model: Model, relation: Relation): Thenable<string | undefin
   });
 }
 
-/** `unchanged` is any existing file, see below. */
-function createEdit(root: vscode.Uri, { changes, files }: Renaming, unchanged: string): vscode.WorkspaceEdit {
+export function createEdit(root: vscode.Uri, { changes, files }: Renaming): vscode.WorkspaceEdit {
   const edit = new vscode.WorkspaceEdit();
   for (const { path, span, text, kind } of changes) edit.replace(toUri(root, path), toRange(span), text, METADATA[kind]);
-  if (!changes.some(({ kind }) => METADATA[kind].needsConfirmation)) {
-    // VS Code shows the preview only when something has to be confirmed. This entry changes nothing.
-    edit.insert(toUri(root, unchanged), new vscode.Position(0, 0), '',
+  const first = changes[0];
+  if (first && !changes.some(({ kind }) => METADATA[kind].needsConfirmation)) {
+    // VS Code shows the preview only when something has to be confirmed. This entry changes nothing, so it belongs
+    // to a file that is changed anyway; another file would only confuse the user.
+    edit.insert(toUri(root, first.path), new vscode.Position(0, 0), '',
       { label: 'Nothing else to confirm', needsConfirmation: true });
   }
   // Files go last, the changes above use their original paths.

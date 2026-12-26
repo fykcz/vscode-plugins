@@ -5,8 +5,10 @@ import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writ
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
+import { planDatabaseRename } from '../../src/core/databases';
 import { applyCreation } from '../../src/extension/creation';
 import { applySchema } from '../../src/extension/databases';
+import { createEdit } from '../../src/extension/rename';
 import type { ModelStore } from '../../src/extension/modelStore';
 import type { ModelPreview } from '../../src/extension/preview';
 import type { Element, ModelTree } from '../../src/extension/treeView';
@@ -548,6 +550,17 @@ const renaming: Tests = {
     assert.deepEqual(snapshot(), original);
     await updateLinksInMarkdown(undefined);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+
+  async 'the preview lists only files that change'() {
+    const { root: modelRoot, model } = store.models[0]!;
+    const read = (path: string) => existsSync(file(path)) ? readFileSync(file(path), 'utf8') : undefined;
+    const documents = new Map(model.paths().filter(path => path.endsWith('.md')).map(path => [path, read(path)!]));
+    const plan = planDatabaseRename(model, 'ShopDB', 'StoreDB', documents);
+    const listed = createEdit(modelRoot, { ...plan, files: [] }).entries().map(([uri]) => uri.fsPath.toLowerCase());
+    const changed = new Set(plan.changes.map(({ path }) => file(path).toLowerCase()));
+    assert.ok(listed.length > 0);
+    assert.deepEqual(listed.filter(path => !changed.has(path)), []);
   },
 
   async 'rename with F2'() {
