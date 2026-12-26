@@ -11,6 +11,8 @@ import type { Element } from './treeView';
 
 const D2_FILES: vscode.DocumentSelector = { scheme: 'file', pattern: '**/*.d2' };
 
+const SAVE_TIMEOUT_MS = 5_000;
+
 const METADATA: Record<TextChange['kind'], vscode.WorkspaceEditEntryMetadata> = {
   model: { label: 'Renaming and references', needsConfirmation: false },
   text: { label: 'Mentions in the text of documentation', needsConfirmation: true },
@@ -21,16 +23,20 @@ const METADATA: Record<TextChange['kind'], vscode.WorkspaceEditEntryMetadata> = 
 interface Pending {
   root: vscode.Uri;
   oldName: string;
-  /** File of the table or directory of the database. */
+  /** D2 file of the table. */
   newPath: string;
-  kind: 'relation' | 'database';
+  /** Files to be renamed after the confirmation, see `updatesMarkdownLinks`. */
+  silent: Renaming['files'];
 }
 
 export function registerRename(store: ModelStore): vscode.Disposable {
   let pending: Pending | undefined;
   const prepare = async (loaded: LoadedModel, relation: Relation, name: string) => {
-    const edit = createEdit(loaded.root, planRename(loaded.model, relation, name, await readDocuments(loaded)), relation.path);
-    pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name), kind: 'relation' };
+    const { changes, files } = planRename(loaded.model, relation, name, await readDocuments(loaded));
+    const silent = updatesMarkdownLinks(loaded.root) ? files.filter(({ from }) => from.endsWith('.md')) : [];
+    checkSaved(loaded.root, silent);
+    const edit = createEdit(loaded.root, { changes, files: files.filter(item => !silent.includes(item)) }, relation.path);
+    pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name), silent };
     return edit;
   };
   const renameDatabase = async ({ root, node }: Element, newName: unknown) => {
@@ -41,18 +47,25 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     // The model may have been loaded again while the question was open.
     const loaded = store.models.find(item => item.root.fsPath === root.fsPath);
     if (!name || name === database || !loaded) return;
-    const edit = createEdit(root, planDatabaseRename(loaded.model, database, name, await readDocuments(loaded)), 'common/header.d2');
-    pending = { root, oldName: database, newPath: name, kind: 'database' };
+    const plan = planDatabaseRename(loaded.model, database, name, await readDocuments(loaded));
+    const isSilent = updatesMarkdownLinks(root);
+    if (isSilent) checkSaved(root, plan.files);
+    const edit = createEdit(root, isSilent ? { ...plan, files: [] } : plan, 'common/header.d2');
     const unsaved = new Set(vscode.workspace.textDocuments.filter(({ isDirty }) => isDirty).map(({ uri }) => uri.fsPath));
     // Fired after the confirmation, which distinguishes a failure from a discarded preview.
     let isConfirmed = false;
     const listener = vscode.workspace.onWillRenameFiles(({ files }) => {
       isConfirmed ||= files.some(({ oldUri }) => oldUri.fsPath === toUri(root, database).fsPath);
     });
-    const isApplied = await vscode.workspace.applyEdit(edit, { isRefactoring: true });
+    let isApplied = await vscode.workspace.applyEdit(edit, { isRefactoring: true });
     listener.dispose();
+    if (isApplied && isSilent) {
+      isConfirmed = true;
+      isApplied = await renameSilently(root, plan.files).then(() => true, () => false);
+    }
     if (isApplied) {
-      await saveMoved(toUri(root, database), toUri(root, name), unsaved);
+      if (!isSilent) await saveMoved(toUri(root, database), toUri(root, name), unsaved);
+      await showOutsideMentions(store, root, database);
     } else if (isConfirmed) {
       throw new Error(`Directory "${database}" could not be renamed, another program is probably using it. `
         + 'Texts in other files may already be changed, use Undo to return them.');
@@ -97,7 +110,7 @@ export function registerRename(store: ModelStore): vscode.Disposable {
       const newUri = toUri(finished.root, finished.newPath);
       if (!files.some(file => file.newUri.fsPath === newUri.fsPath)) return;
       pending = undefined;
-      void (finished.kind === 'database' ? showOutsideMentions(store, finished) : showCodeMentions(store, finished));
+      void finish(store, finished);
     }),
   );
 }
@@ -137,6 +150,54 @@ function createEdit(root: vscode.Uri, { changes, files }: Renaming, unchanged: s
   return edit;
 }
 
+async function finish(store: ModelStore, renaming: Pending): Promise<void> {
+  try {
+    await renameSilently(renaming.root, renaming.silent);
+  } catch (error) {
+    const names = renaming.silent.map(({ from, to }) => `${from} → ${to}`).join(', ');
+    void vscode.window.showErrorMessage(`Documentation could not be renamed, rename it yourself: ${names}. ${String(error)}`);
+  }
+  await showCodeMentions(store, renaming);
+}
+
+/**
+ * VS Code can change links by itself after a Markdown file or a directory is renamed. It takes positions of the links
+ * from the text before our changes, which damages the lines. Such files are therefore renamed without the event
+ * it waits for; all links are already changed by this extension.
+ */
+function updatesMarkdownLinks(root: vscode.Uri): boolean {
+  return vscode.workspace.getConfiguration('markdown', root).get<string>('updateLinksOnFileMove.enabled', 'never') !== 'never';
+}
+
+/** Unsaved changes would not move with a silently renamed file. */
+function checkSaved(root: vscode.Uri, files: Renaming['files']): void {
+  const unsaved = documentsIn(root, files).find(({ isDirty }) => isDirty);
+  if (unsaved) throw new Error(`Save "${vscode.workspace.asRelativePath(unsaved.uri)}" first.`);
+}
+
+/** Open editors follow the renamed files. */
+async function renameSilently(root: vscode.Uri, files: Renaming['files']): Promise<void> {
+  await Promise.all(documentsIn(root, files).map(waitUntilSaved));
+  for (const { from, to } of files) await vscode.workspace.fs.rename(toUri(root, from), toUri(root, to), { overwrite: false });
+}
+
+/** VS Code saves the changed files at the same time. The result of `save` is then negative, so the state decides. */
+async function waitUntilSaved(document: vscode.TextDocument): Promise<void> {
+  const deadline = Date.now() + SAVE_TIMEOUT_MS;
+  while (document.isDirty) {
+    if (Date.now() > deadline) throw new Error(`"${vscode.workspace.asRelativePath(document.uri)}" could not be saved.`);
+    if (!await document.save()) await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+/** Documents of the files, or of all files in them when they are directories. */
+function documentsIn(root: vscode.Uri, files: Renaming['files']): vscode.TextDocument[] {
+  return vscode.workspace.textDocuments.filter(({ uri }) => uri.scheme === 'file' && files.some(({ from }) => {
+    const path = relative(toUri(root, from).fsPath, uri.fsPath);
+    return !path.startsWith('..') && !isAbsolute(path);
+  }));
+}
+
 /** Lists the files where the old name remains in inline code, which may also mean a column or anything else. */
 async function showCodeMentions(store: ModelStore, { root, oldName, newPath }: Pending): Promise<void> {
   await store.refresh();
@@ -167,7 +228,7 @@ async function saveMoved(from: vscode.Uri, to: vscode.Uri, unsaved: Set<string>)
 }
 
 /** Lists files outside the model that contain the old name in the Search view; the extension does not change them. */
-async function showOutsideMentions(store: ModelStore, { root, oldName }: Pending): Promise<void> {
+async function showOutsideMentions(store: ModelStore, root: vscode.Uri, oldName: string): Promise<void> {
   await store.refresh();
   const folders = vscode.workspace.workspaceFolders ?? [];
   const excluded = folders.flatMap(folder => {

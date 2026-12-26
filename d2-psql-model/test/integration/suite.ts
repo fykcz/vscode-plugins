@@ -74,6 +74,17 @@ async function configure(key: string, value: unknown): Promise<void> {
   await vscode.workspace.getConfiguration('d2PsqlModel').update(key, value, vscode.ConfigurationTarget.Workspace);
 }
 
+/** VS Code itself changes links after a Markdown file is renamed when the user turns it on. */
+async function updateLinksInMarkdown(value: 'always' | undefined): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration('markdown');
+  await configuration.update('updateLinksOnFileMove.enabled', value, vscode.ConfigurationTarget.Workspace);
+  // The validation makes VS Code remember links of all files.
+  await configuration.update('validate.enabled', value && true, vscode.ConfigurationTarget.Workspace);
+  if (!value) return;
+  await vscode.window.showTextDocument(vscode.Uri.file(file('ShopDB/public/tables/product.md')));
+  await pause(3000);
+}
+
 type Tests = Record<string, () => Promise<void>>;
 
 const navigation: Tests = {
@@ -388,6 +399,118 @@ const locked: Tests = {
   },
 };
 
+/** A separate group, because VS Code watches directories of the model while it validates links. */
+const renaming: Tests = {
+  async 'rename a table there and back'() {
+    const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter(path => /\.\w+$/.test(path)).sort().map(path => [path, readFileSync(file(path), 'utf8')]));
+    const original = snapshot();
+    const confirm = async (from: string, to: string, updateLinks: 'always' | undefined) => {
+      await waitFor(() => tree.getChildren().length > 0 && !!store.models[0]!.model.relationAt(`ShopDB/public/tables/${from}.d2`));
+      await pause(500);
+      await updateLinksInMarkdown(updateLinks);
+      const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('ShopDB', 'public', from), to);
+      await pause(1500);
+      assert.ok(existsSync(file(`ShopDB/public/tables/${from}.d2`)), 'Nothing changes before the preview is confirmed');
+      await vscode.commands.executeCommand('refactorPreview.apply');
+      await running;
+      await waitFor(() => existsSync(file(`ShopDB/public/tables/${to}.d2`)));
+      await pause(1500);
+    };
+
+    await confirm('customer', 'client', 'always');
+    // The list of remaining mentions opens over the renamed table.
+    await waitFor(() => activePath().endsWith('/tables/client.d2'));
+    assert.ok(activePath().endsWith('/tables/client.d2'));
+    await expectFindings();
+    await waitFor(() => vscode.workspace.textDocuments.every(document => !document.isDirty));
+    const renamed = snapshot();
+    assert.match(renamed[join('ShopDB', 'public', 'README.md')]!, /\| \[client\]\(\.\/tables\/client\.md\) \| Odběratel zboží \|/);
+    assert.equal(Object.keys(renamed).filter(path => /customer\.(d2|md|settings)/.test(path)).length, 0);
+    assert.match(renamed[join('LogDB', 'public', 'tables', 'event_log.d2')]!, /event_log <-> client:/);
+
+    // `client` is mentioned nowhere else, so the preview has nothing to confirm and still has to appear.
+    await confirm('client', 'customer', undefined);
+    await expectFindings();
+    await waitFor(() => JSON.stringify(snapshot()) === JSON.stringify(original));
+    assert.deepEqual(snapshot(), original);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  },
+
+  async 'new database and schema, rename of the database'() {
+    const readme = file('README.md');
+    const original = readFileSync(readme, 'utf8');
+    writeFileSync(readme, `${original}\n## Databáze a schémata\n\n| Databáze | Schéma | Obsah |\n|---|---|---|\n`
+      + '| `ShopDB` | [public](./ShopDB/public/README.md) | Obchod |\n');
+    const outside = join(workspace, 'notes.txt');
+    writeFileSync(outside, 'See docs/model/TempDB/public');
+    const { root: modelRoot } = store.models[0]!;
+    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'public', description: 'Dočasná data' });
+    assert.ok(activePath().endsWith('/TempDB/public/README.md'));
+    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'jobs', description: 'Úlohy' });
+    for (const directory of ['diagrams', 'tables', 'views']) assert.ok(existsSync(file(`TempDB/public/${directory}/.gitkeep`)));
+    assert.match(readFileSync(readme, 'utf8'), /\| `TempDB` \| \[jobs\]\(\.\/TempDB\/jobs\/README\.md\) \| Úlohy \|/);
+    await waitFor(() => tree.getChildren().some(({ node, children }) => node?.label === 'TempDB' && children.length === 2));
+    assert.equal(tree.getTreeItem(element('TempDB')).contextValue, 'database');
+    assert.equal(tree.getTreeItem(element('TempDB', 'jobs')).contextValue, 'schema');
+    await expectFindings();
+
+    await updateLinksInMarkdown('always');
+    const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('TempDB'), 'OtherDB');
+    await pause(1500);
+    assert.ok(existsSync(file('TempDB')), 'Nothing changes before the preview is confirmed');
+    await vscode.commands.executeCommand('refactorPreview.apply');
+    await running;
+    await waitFor(() => existsSync(file('OtherDB/jobs/tables/.gitkeep')) && !existsSync(file('TempDB')));
+    assert.ok(!existsSync(file('TempDB')));
+    await pause(1500);
+    assert.match(readFileSync(readme, 'utf8'), /\| `OtherDB` \| \[public\]\(\.\/OtherDB\/public\/README\.md\) \| Dočasná data \|/);
+    assert.match(readFileSync(readme, 'utf8'), /\| `OtherDB` \| \[jobs\]\(\.\/OtherDB\/jobs\/README\.md\) \| Úlohy \|/);
+    await waitFor(() => /OtherDB/.test(readFileSync(readme, 'utf8')) && /OtherDB/.test(readFileSync(file('OtherDB/jobs/README.md'), 'utf8')));
+    assert.doesNotMatch(readFileSync(readme, 'utf8') + readFileSync(file('OtherDB/jobs/README.md'), 'utf8'), /TempDB/);
+    await waitFor(() => tree.getChildren().some(({ node }) => node?.label === 'OtherDB'));
+    assert.ok(!tree.getChildren().some(({ node }) => node?.label === 'TempDB'));
+    await expectFindings();
+    // The search lists the file outside the model, which stays as it was.
+    await pause(1500);
+    await vscode.commands.executeCommand('search.action.openInEditor');
+    await waitFor(() => /notes\.txt/.test(vscode.window.activeTextEditor?.document.getText() ?? ''));
+    assert.match(vscode.window.activeTextEditor!.document.getText(), /1 result - 1 file[\s\S]*notes\.txt/);
+    assert.match(readFileSync(outside, 'utf8'), /TempDB/);
+
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+
+    // The first renaming was done without the event that VS Code uses to change links, this one is the usual one.
+    await updateLinksInMarkdown(undefined);
+    const jobs = vscode.Uri.file(file('OtherDB/jobs/README.md'));
+    await vscode.window.showTextDocument(jobs);
+    const again = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('OtherDB'), 'ThirdDB');
+    await pause(1500);
+    await vscode.commands.executeCommand('refactorPreview.apply');
+    await again;
+    assert.ok(!existsSync(file('OtherDB')));
+    assert.doesNotMatch(readFileSync(readme, 'utf8') + readFileSync(file('ThirdDB/jobs/README.md'), 'utf8'), /OtherDB/);
+    await expectFindings();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    rmSync(outside);
+    await remove(file('ThirdDB'));
+    writeFileSync(readme, original);
+    await waitFor(() => !tree.getChildren().some(({ node }) => node?.label === 'ThirdDB'));
+    await expectFindings();
+  },
+
+  async 'rename with F2'() {
+    const range = await at<{ range: vscode.Range; placeholder: string }>('vscode.prepareRename', INVOICE, 'customer: customer_id');
+    assert.equal(range.placeholder, 'customer');
+    const document = await vscode.workspace.openTextDocument(file(INVOICE));
+    const rename = (name: string) => vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider', document.uri, range.range.start, name);
+    assert.ok((await rename('client')).entries().length > 5);
+    await assert.rejects(Promise.resolve(rename('product')), /already exists/);
+    await assert.rejects(at('vscode.prepareRename', INVOICE, 'due_date'));
+  },
+};
+
 const changes: Tests = {
   async 'unsaved text has precedence over the disk'() {
     const document = await vscode.workspace.openTextDocument(file(PRODUCT));
@@ -436,85 +559,6 @@ const changes: Tests = {
     await expectFindings();
   },
 
-  async 'rename a table there and back'() {
-    const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
-      .filter(path => /\.\w+$/.test(path)).sort().map(path => [path, readFileSync(file(path), 'utf8')]));
-    const original = snapshot();
-    const confirm = async (from: string, to: string) => {
-      await waitFor(() => tree.getChildren().length > 0 && !!store.models[0]!.model.relationAt(`ShopDB/public/tables/${from}.d2`));
-      await pause(500);
-      const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('ShopDB', 'public', from), to);
-      await pause(1500);
-      assert.ok(existsSync(file(`ShopDB/public/tables/${from}.d2`)), 'Nothing changes before the preview is confirmed');
-      await vscode.commands.executeCommand('refactorPreview.apply');
-      await running;
-      await waitFor(() => existsSync(file(`ShopDB/public/tables/${to}.d2`)));
-    };
-
-    await confirm('customer', 'client');
-    // The list of remaining mentions opens over the renamed table.
-    await waitFor(() => activePath().endsWith('/tables/client.d2'));
-    assert.ok(activePath().endsWith('/tables/client.d2'));
-    await expectFindings();
-    await waitFor(() => vscode.workspace.textDocuments.every(document => !document.isDirty));
-    const renamed = snapshot();
-    assert.equal(Object.keys(renamed).filter(path => /customer\.(d2|md|settings)/.test(path)).length, 0);
-    assert.match(renamed[join('LogDB', 'public', 'tables', 'event_log.d2')]!, /event_log <-> client:/);
-
-    // `client` is mentioned nowhere else, so the preview has nothing to confirm and still has to appear.
-    await confirm('client', 'customer');
-    await expectFindings();
-    await waitFor(() => JSON.stringify(snapshot()) === JSON.stringify(original));
-    assert.deepEqual(snapshot(), original);
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  },
-
-  async 'new database and schema, rename of the database'() {
-    const readme = file('README.md');
-    const original = readFileSync(readme, 'utf8');
-    writeFileSync(readme, `${original}\n## Databáze a schémata\n\n| Databáze | Schéma | Obsah |\n|---|---|---|\n`
-      + '| `ShopDB` | [public](./ShopDB/public/README.md) | Obchod |\n');
-    const outside = join(workspace, 'notes.txt');
-    writeFileSync(outside, 'See docs/model/TempDB/public');
-    const { root: modelRoot } = store.models[0]!;
-    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'public', description: 'Dočasná data' });
-    assert.ok(activePath().endsWith('/TempDB/public/README.md'));
-    await applySchema(store, modelRoot, { database: 'TempDB', schema: 'jobs', description: 'Úlohy' });
-    for (const directory of ['diagrams', 'tables', 'views']) assert.ok(existsSync(file(`TempDB/public/${directory}/.gitkeep`)));
-    assert.match(readFileSync(readme, 'utf8'), /\| `TempDB` \| \[jobs\]\(\.\/TempDB\/jobs\/README\.md\) \| Úlohy \|/);
-    await waitFor(() => tree.getChildren().some(({ node, children }) => node?.label === 'TempDB' && children.length === 2));
-    assert.equal(tree.getTreeItem(element('TempDB')).contextValue, 'database');
-    assert.equal(tree.getTreeItem(element('TempDB', 'jobs')).contextValue, 'schema');
-    await expectFindings();
-
-    const running = vscode.commands.executeCommand('d2PsqlModel.tree.rename', element('TempDB'), 'OtherDB');
-    await pause(1500);
-    assert.ok(existsSync(file('TempDB')), 'Nothing changes before the preview is confirmed');
-    await vscode.commands.executeCommand('refactorPreview.apply');
-    await running;
-    await waitFor(() => existsSync(file('OtherDB/jobs/tables/.gitkeep')) && !existsSync(file('TempDB')));
-    assert.ok(!existsSync(file('TempDB')));
-    await waitFor(() => /OtherDB/.test(readFileSync(readme, 'utf8')) && /OtherDB/.test(readFileSync(file('OtherDB/jobs/README.md'), 'utf8')));
-    assert.doesNotMatch(readFileSync(readme, 'utf8') + readFileSync(file('OtherDB/jobs/README.md'), 'utf8'), /TempDB/);
-    await waitFor(() => tree.getChildren().some(({ node }) => node?.label === 'OtherDB'));
-    assert.ok(!tree.getChildren().some(({ node }) => node?.label === 'TempDB'));
-    await expectFindings();
-    // The search lists the file outside the model, which stays as it was.
-    await pause(1500);
-    await vscode.commands.executeCommand('search.action.openInEditor');
-    await waitFor(() => /notes\.txt/.test(vscode.window.activeTextEditor?.document.getText() ?? ''));
-    assert.match(vscode.window.activeTextEditor!.document.getText(), /1 result - 1 file[\s\S]*notes\.txt/);
-    assert.match(readFileSync(outside, 'utf8'), /TempDB/);
-
-    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    rmSync(outside);
-    await remove(file('OtherDB'));
-    writeFileSync(readme, original);
-    await waitFor(() => !tree.getChildren().some(({ node }) => node?.label === 'OtherDB'));
-    await expectFindings();
-  },
-
   async 'new model in a workspace without one'() {
     const moved = join(dirname(workspace), 'moved-model');
     await rename(root, moved);
@@ -536,17 +580,6 @@ const changes: Tests = {
     await waitFor(() => store.models[0]?.root.fsPath.toLowerCase() === root.toLowerCase());
     assert.equal(store.models.length, 1);
     await expectFindings();
-  },
-
-  async 'rename with F2'() {
-    const range = await at<{ range: vscode.Range; placeholder: string }>('vscode.prepareRename', INVOICE, 'customer: customer_id');
-    assert.equal(range.placeholder, 'customer');
-    const document = await vscode.workspace.openTextDocument(file(INVOICE));
-    const rename = (name: string) => vscode.commands.executeCommand<vscode.WorkspaceEdit>(
-      'vscode.executeDocumentRenameProvider', document.uri, range.range.start, name);
-    assert.ok((await rename('client')).entries().length > 5);
-    await assert.rejects(Promise.resolve(rename('product')), /already exists/);
-    await assert.rejects(at('vscode.prepareRename', INVOICE, 'due_date'));
   },
 
   async 'saving D2 updates the documentation'() {
@@ -714,10 +747,11 @@ export async function run(): Promise<void> {
   assert.ok(extension);
   ({ store, tree, preview } = await extension.activate() as { store: ModelStore; tree: ModelTree; preview: ModelPreview });
 
-  const tests = { navigation, tree: treeTests, preview: previewTests, changes, external, locked }[process.env.TEST_GROUP!]
-    ?? { ...navigation, ...treeTests, ...previewTests, ...changes };
+  const tests = { navigation, tree: treeTests, preview: previewTests, changes, renaming, external, locked }[process.env.TEST_GROUP!]
+    ?? { ...navigation, ...treeTests, ...previewTests, ...changes, ...renaming };
   // The tests share one workspace, so a failed one would break those behind it.
   for (const [name, test] of Object.entries(tests)) {
+    if (process.env.TEST_NAME && !name.includes(process.env.TEST_NAME)) continue;
     try {
       await test();
     } catch (error) {
