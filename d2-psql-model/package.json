@@ -68,6 +68,17 @@
         "icon": "$(type-hierarchy)"
       },
       {
+        "command": "d2PsqlModel.newDatabase",
+        "title": "New Database...",
+        "category": "D2 Model",
+        "icon": "$(add)"
+      },
+      {
+        "command": "d2PsqlModel.newSchema",
+        "title": "New Schema...",
+        "category": "D2 Model"
+      },
+      {
         "command": "d2PsqlModel.newTable",
         "title": "New Table...",
         "category": "D2 Model"
@@ -147,9 +158,18 @@
         {
           "command": "d2PsqlModel.tree.rename",
           "when": "false"
+        },
+        {
+          "command": "d2PsqlModel.newSchema",
+          "when": "d2PsqlModel.hasModel"
         }
       ],
       "view/title": [
+        {
+          "command": "d2PsqlModel.newDatabase",
+          "when": "view == d2PsqlModel.tree",
+          "group": "navigation@0"
+        },
         {
           "command": "d2PsqlModel.tree.filter",
           "when": "view == d2PsqlModel.tree",
@@ -189,8 +209,18 @@
         },
         {
           "command": "d2PsqlModel.tree.rename",
-          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view)\\b/",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view|database)\\b/",
           "group": "3_rename@1"
+        },
+        {
+          "command": "d2PsqlModel.newSchema",
+          "when": "view == d2PsqlModel.tree && viewItem == database",
+          "group": "2_new@1"
+        },
+        {
+          "command": "d2PsqlModel.newDatabase",
+          "when": "view == d2PsqlModel.tree && viewItem == database",
+          "group": "2_new@2"
         }
       ],
       "editor/title": [

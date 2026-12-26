@@ -205,6 +205,8 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 ## 6.1 Verze 1.1
 
 - **Nová tabulka / pohled:** založí D2 i MD a doplní README schématu. Spouští se z kontextové nabídky schématu nebo příkazem, zadává se název a krátký popis. V README se zařadí podle abecedy, do diagramů se nezařazuje. Tabulka má sloupec `id` (`uuid`, `uuid_generate_v7()`, primární klíč), na auditní sloupce se rozšíření pokaždé zeptá. Pohled má jen `id` a v definici SQL `-- TODO`. S prvním souborem se smaže `.gitkeep`.
+- **Nová databáze a schéma:** nová databáze má schéma `public`. Schéma dostane adresáře `diagrams`, `tables` a `views` s `.gitkeep` a README. Do přehledu ve společném README se přidá řádek s krátkým popisem, na který se rozšíření zeptá. Databáze se zakládá tlačítkem + v záhlaví panelu, z kontextové nabídky databáze nebo příkazem (prázdná oblast stromu nabídku ve VS Code mít nemůže), schéma z kontextové nabídky databáze nebo příkazem. Když ve workspace žádný model není, založí se v jeho kořeni i `common/` a společné README. Prázdné schéma je ve stromu vidět.
+- **Přejmenování databáze** z kontextové nabídky stromu, s náhledem změn: adresář, importy, odkazy a všechny výskyty v MD modelu včetně zpětných apostrofů. Webové adresy a komentáře v D2 se nemění. Soubory mimo model se nemění, po přejmenování se v nich starý název vyhledá.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění. Spouští se klávesou F2 na názvu v D2 nebo z kontextové nabídky stromu. Přejmenuje i seed a JSON schémata včetně odkazů. Výskyty ve zpětných apostrofech nemění, po přejmenování zobrazí seznam souborů MD, kde zůstaly. Komentáře v D2 nemění.
 - **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají. Popis nového řádku je komentář z D2, u `id`, auditních sloupců a indexů bez komentáře ustálený text. Sloupec přejmenovaný v D2 se pozná podle stejné pozice a typu a popis si ponechá. V omezeních se mění jen `null` / `not null`.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
@@ -251,7 +253,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
   - `src/extension` — napojení na VS Code.
 - **Vlastní parser** podmnožiny D2 z kapitoly 4. `d2` CLI není pro verzi 1.0 potřeba. Parser vrací pozice (řádek, sloupec) a na neznámém řádku nespadne, jen ho ohlásí jako `M003`.
 - **Index v paměti:** po startu se načte celý model, při změně jen dotčený soubor. Z odchozích vazeb index průběžně sestavuje i obrácený směr (příchozí vazby). Neuložený obsah editoru má přednost před diskem.
-- **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`.
+- **Aktivace** jen ve workspace, kde existuje `**/common/header.d2`, nebo spuštěním příkazu.
 - Jazyk `d2` registruje rozšíření `terrastruct.d2`. Nedeklarovat ho znovu; poskytovatele registrovat podle cesty (`**/*.d2`), aby fungovaly i bez něj.
 - Na Windows musí `d2` dostat absolutní cestu s dopřednými lomítky (`C:/…`), jinak selže import `../` (verze 1.1).
 - Texty rozhraní jsou v angličtině.

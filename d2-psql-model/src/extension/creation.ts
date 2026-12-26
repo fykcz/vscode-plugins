@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import {
-  createRelation, schemasOf, validateDescription, validateName, type NewRelation,
+  createRelation, validateDescription, validateName, type NewRelation,
 } from '../core/creation';
 import type { Schema } from '../core/model';
 import { toTextEdit, toUri } from './convert';
@@ -85,7 +85,7 @@ function schemaOfElement(element: Element | undefined): Place | undefined {
 }
 
 async function pickSchema(store: ModelStore): Promise<Place | undefined> {
-  const items = store.models.flatMap(({ root, model }) => schemasOf(model).map(schema => ({
+  const items = store.models.flatMap(({ root, model }) => model.schemas.map(schema => ({
     label: `${schema.database}/${schema.schema}`,
     description: store.models.length > 1 ? vscode.workspace.asRelativePath(root) : undefined,
     place: { root, model, schema },

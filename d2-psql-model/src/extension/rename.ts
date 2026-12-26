@@ -1,15 +1,18 @@
+import { isAbsolute, join, relative } from 'node:path';
 import * as vscode from 'vscode';
+import { planDatabaseRename, validateDatabaseName } from '../core/databases';
 import { Model, type Relation } from '../core/model';
 import { symbolAt } from '../core/navigation';
-import { codeMentions, planRename, validateRename, type Documents, type TextChange } from '../core/rename';
+import { codeMentions, planRename, validateRename, type Documents, type Renaming, type TextChange } from '../core/rename';
 import { toLocation, toRange, toUri } from './convert';
+import { askForName as askForDatabaseName, directories } from './databases';
 import type { LoadedModel, ModelStore } from './modelStore';
 import type { Element } from './treeView';
 
 const D2_FILES: vscode.DocumentSelector = { scheme: 'file', pattern: '**/*.d2' };
 
 const METADATA: Record<TextChange['kind'], vscode.WorkspaceEditEntryMetadata> = {
-  model: { label: 'Table and references to it', needsConfirmation: false },
+  model: { label: 'Renaming and references', needsConfirmation: false },
   text: { label: 'Mentions in the text of documentation', needsConfirmation: true },
   'code block': { label: 'Mentions in code blocks of documentation', needsConfirmation: true },
 };
@@ -18,15 +21,42 @@ const METADATA: Record<TextChange['kind'], vscode.WorkspaceEditEntryMetadata> = 
 interface Pending {
   root: vscode.Uri;
   oldName: string;
+  /** File of the table or directory of the database. */
   newPath: string;
+  kind: 'relation' | 'database';
 }
 
 export function registerRename(store: ModelStore): vscode.Disposable {
   let pending: Pending | undefined;
   const prepare = async (loaded: LoadedModel, relation: Relation, name: string) => {
-    const edit = await createEdit(loaded, relation, name);
-    pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name) };
+    const edit = createEdit(loaded.root, planRename(loaded.model, relation, name, await readDocuments(loaded)), relation.path);
+    pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name), kind: 'relation' };
     return edit;
+  };
+  const renameDatabase = async ({ root, node }: Element, newName: unknown) => {
+    const database = node!.label;
+    const existing = await directories(root);
+    const name = typeof newName === 'string' ? newName : await askForDatabaseName(
+      `Rename database ${database}`, 'New name. All changes are shown before they are made.', existing, validateDatabaseName, database);
+    // The model may have been loaded again while the question was open.
+    const loaded = store.models.find(item => item.root.fsPath === root.fsPath);
+    if (!name || name === database || !loaded) return;
+    const edit = createEdit(root, planDatabaseRename(loaded.model, database, name, await readDocuments(loaded)), 'common/header.d2');
+    pending = { root, oldName: database, newPath: name, kind: 'database' };
+    const unsaved = new Set(vscode.workspace.textDocuments.filter(({ isDirty }) => isDirty).map(({ uri }) => uri.fsPath));
+    // Fired after the confirmation, which distinguishes a failure from a discarded preview.
+    let isConfirmed = false;
+    const listener = vscode.workspace.onWillRenameFiles(({ files }) => {
+      isConfirmed ||= files.some(({ oldUri }) => oldUri.fsPath === toUri(root, database).fsPath);
+    });
+    const isApplied = await vscode.workspace.applyEdit(edit, { isRefactoring: true });
+    listener.dispose();
+    if (isApplied) {
+      await saveMoved(toUri(root, database), toUri(root, name), unsaved);
+    } else if (isConfirmed) {
+      throw new Error(`Directory "${database}" could not be renamed, another program is probably using it. `
+        + 'Texts in other files may already be changed, use Undo to return them.');
+    }
   };
 
   return vscode.Disposable.from(
@@ -44,6 +74,7 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     }),
     // The context menu passes also the list of selected elements as the second argument.
     vscode.commands.registerCommand('d2PsqlModel.tree.rename', async (element: Element, newName?: unknown) => {
+      if (element.node?.kind === 'database') return renameDatabase(element, newName);
       const path = element.node?.item?.path;
       const find = () => {
         const loaded = store.models.find(({ root }) => root.fsPath === element.root.fsPath);
@@ -66,7 +97,7 @@ export function registerRename(store: ModelStore): vscode.Disposable {
       const newUri = toUri(finished.root, finished.newPath);
       if (!files.some(file => file.newUri.fsPath === newUri.fsPath)) return;
       pending = undefined;
-      void showCodeMentions(store, finished);
+      void (finished.kind === 'database' ? showOutsideMentions(store, finished) : showCodeMentions(store, finished));
     }),
   );
 }
@@ -92,15 +123,14 @@ function askForName(model: Model, relation: Relation): Thenable<string | undefin
   });
 }
 
-async function createEdit(loaded: LoadedModel, relation: Relation, name: string): Promise<vscode.WorkspaceEdit> {
-  const { root, model } = loaded;
-  const { changes, files } = planRename(model, relation, name, await readDocuments(loaded));
+/** `unchanged` is any existing file, see below. */
+function createEdit(root: vscode.Uri, { changes, files }: Renaming, unchanged: string): vscode.WorkspaceEdit {
   const edit = new vscode.WorkspaceEdit();
   for (const { path, span, text, kind } of changes) edit.replace(toUri(root, path), toRange(span), text, METADATA[kind]);
   if (!changes.some(({ kind }) => METADATA[kind].needsConfirmation)) {
     // VS Code shows the preview only when something has to be confirmed. This entry changes nothing.
-    edit.insert(toUri(root, relation.path), new vscode.Position(0, 0), '',
-      { label: 'No mentions in the text of documentation', needsConfirmation: true });
+    edit.insert(toUri(root, unchanged), new vscode.Position(0, 0), '',
+      { label: 'Nothing else to confirm', needsConfirmation: true });
   }
   // Files go last, the changes above use their original paths.
   for (const { from, to } of files) edit.renameFile(toUri(root, from), toUri(root, to), {}, METADATA.model);
@@ -121,6 +151,41 @@ async function showCodeMentions(store: ModelStore, { root, oldName, newPath }: P
   const fileCount = new Set(locations.map(({ uri }) => uri.path)).size;
   void vscode.window.showInformationMessage(
     `\`${oldName}\` remains in backticks at ${locations.length} place(s) in ${fileCount} documentation file(s).`);
+}
+
+/**
+ * After a refactoring VS Code saves the changed files, but in a renamed directory it looks for their old paths.
+ * Files that had unsaved changes before are left to the user.
+ */
+async function saveMoved(from: vscode.Uri, to: vscode.Uri, unsaved: Set<string>): Promise<void> {
+  if (!vscode.workspace.getConfiguration('files').get<boolean>('refactoring.autoSave', true)) return;
+  for (const document of vscode.workspace.textDocuments) {
+    const path = relative(to.fsPath, document.uri.fsPath);
+    const isInside = document.uri.scheme === 'file' && !path.startsWith('..') && !isAbsolute(path);
+    if (isInside && document.isDirty && !unsaved.has(join(from.fsPath, path))) await document.save();
+  }
+}
+
+/** Lists files outside the model that contain the old name in the Search view; the extension does not change them. */
+async function showOutsideMentions(store: ModelStore, { root, oldName }: Pending): Promise<void> {
+  await store.refresh();
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const excluded = folders.flatMap(folder => {
+    const path = relative(folder.uri.fsPath, root.fsPath).replaceAll('\\', '/');
+    if (path.startsWith('..') || isAbsolute(path)) return [];
+    return [['.', ...(folders.length > 1 ? [folder.name] : []), ...(path === '' ? [] : [path])].join('/')];
+  });
+  // The model is the whole workspace, nothing is outside.
+  if (excluded.includes('.')) return;
+  await vscode.commands.executeCommand('workbench.action.findInFiles', {
+    query: oldName,
+    filesToInclude: '',
+    filesToExclude: excluded.join(', '),
+    isRegex: false,
+    isCaseSensitive: true,
+    matchWholeWord: true,
+    triggerSearch: true,
+  });
 }
 
 /** All Markdown files of the model, also those outside its index such as the common README. */

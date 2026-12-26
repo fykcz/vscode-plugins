@@ -34,7 +34,8 @@ export interface Reference {
 }
 
 const D2_OBJECT = /^([^/]+)\/([^/]+)\/(tables|views|diagrams)\/([^/]+)\.d2$/;
-const MODEL_FILE = /^(?:[^/]+\/[^/]+\/(?:README\.md|(?:tables|views|diagrams|json-schemes|seeds)\/[^/]+\.(?:d2|md|json))|.*\.d2)$/;
+const MODEL_FILE = /^(?:[^/]+\/[^/]+\/(?:README\.md|(?:tables|views|diagrams|json-schemes|seeds)\/(?:[^/]+\.(?:d2|md|json)|\.gitkeep))|.*\.d2)$/;
+const IN_SCHEMA = /^([^/]+)\/([^/]+)\/(?:tables|views|diagrams)\//;
 
 interface Derived {
   relations: Relation[];
@@ -102,6 +103,16 @@ export class Model {
 
   get diagrams(): readonly Diagram[] {
     return this.derived().diagrams;
+  }
+
+  /** All schemas sorted by name, including those that have only empty directories with `.gitkeep`. */
+  get schemas(): Schema[] {
+    const schemas = new Map<string, Schema>();
+    for (const path of this.texts.keys()) {
+      const [, database, schema] = IN_SCHEMA.exec(path) ?? [];
+      if (database && schema) schemas.set(`${database}/${schema}`, { database, schema });
+    }
+    return [...schemas].sort(([a], [b]) => a.localeCompare(b)).map(([, schema]) => schema);
   }
 
   relationAt(path: string): Relation | undefined {

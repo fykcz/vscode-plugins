@@ -32,7 +32,8 @@ export function buildTree(model: Model, filter = ''): TreeNode[] {
   const relations = model.relations.filter(matches).sort(byName);
   const diagrams = model.diagrams.filter(matches).sort(byName);
 
-  const all: Schema[] = [...relations, ...diagrams];
+  // Without a filter also the schemas that have nothing in them yet.
+  const all: Schema[] = wanted === '' ? model.schemas : [...relations, ...diagrams];
   return unique(all.map(item => item.database)).map(database => ({
     id: database,
     kind: 'database',

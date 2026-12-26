@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { checkModel } from '../src/core/checks';
-import { createRelation, schemasOf, validateDescription, validateName, type NewRelation } from '../src/core/creation';
+import { createRelation, validateDescription, validateName, type NewRelation } from '../src/core/creation';
 import { loadModel } from '../src/core/loader';
 import type { Model } from '../src/core/model';
 import { MODEL_ROOT } from './fixtures';
@@ -129,5 +129,5 @@ test('description', () => {
 });
 
 test('schemas', () => {
-  expect(schemasOf(model).map(({ database, schema }) => `${database}/${schema}`)).toEqual(['LogDB/public', 'ShopDB/documents', 'ShopDB/public']);
+  expect(model.schemas.map(({ database, schema }) => `${database}/${schema}`)).toEqual(['LogDB/public', 'ShopDB/documents', 'ShopDB/public']);
 });

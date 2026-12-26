@@ -85,7 +85,7 @@ export class ModelTree implements vscode.TreeDataProvider<Element>, vscode.Dispo
         arguments: [toUri(root, node.location.path), { selection: toRange(node.location.span) }],
       };
     }
-    if (node?.kind === 'schema') item.contextValue = 'schema';
+    if (node?.kind === 'schema' || node?.kind === 'database') item.contextValue = node.kind;
     if (node?.item) {
       // The context menu offers only what exists.
       const flags = [

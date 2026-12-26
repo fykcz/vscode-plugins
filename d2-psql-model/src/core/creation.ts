@@ -30,14 +30,6 @@ const AUDIT_COLUMNS = [
 /** Sections of the README in their usual order. */
 const README_SECTIONS = ['Tabulky', 'Pohledy', 'Diagramy'];
 
-export function schemasOf(model: Model): Schema[] {
-  const schemas = new Map<string, Schema>();
-  for (const { database, schema } of [...model.relations, ...model.diagrams]) {
-    schemas.set(`${database}/${schema}`, { database, schema });
-  }
-  return [...schemas].sort(([a], [b]) => a.localeCompare(b)).map(([, schema]) => schema);
-}
-
 /** Returns a reason why the name cannot be used. */
 export function validateName(model: Model, { database, schema }: Schema, kind: Relation['kind'], name: string): string | undefined {
   if (!/^[a-z][a-z0-9_]*$/.test(name)) return 'Use lowercase letters, digits and underscores, starting with a letter';
