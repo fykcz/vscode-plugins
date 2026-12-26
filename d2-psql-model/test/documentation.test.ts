@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { checkModel } from '../src/core/checks';
-import { updateColumns } from '../src/core/documentation';
+import { updateColumns, type History } from '../src/core/documentation';
 import { loadModel } from '../src/core/loader';
 import type { Model } from '../src/core/model';
 import { MODEL_ROOT } from './fixtures';
@@ -22,10 +22,10 @@ function change(path: string, ...replacements: [from: string, to: string][]): vo
 }
 
 /** Applies the update and returns removed (-) and added (+) lines. The result must have no findings about columns. */
-function update(name: string): string[] {
+function update(name: string, history?: History): string[] {
   const path = `${T}/${name}.md`;
   const relation = model.relationAt(`${T}/${name}.d2`)!;
-  const edit = updateColumns(model, relation);
+  const edit = updateColumns(model, relation, history);
   if (!edit) return [];
   const lines = model.text(path)!.split('\n');
   const removed = lines.splice(edit.start, edit.end - edit.start, ...edit.lines);
@@ -136,4 +136,70 @@ describe('missing section', () => {
     model.setFile(`${T}/product.md`, '# product\n\n## Sloupce\n\n## Účel\n');
     expect(update('product').length).toBeGreaterThan(5);
   });
+});
+
+describe('with the previous version of the table', () => {
+  const D2 = `${T}/product.d2`;
+  const history = (): History => ({ previous: model.relationAt(D2)!.table, removed: new Map() });
+  const COLUMN = '  color: text {constraint: [null]} # Barva\n';
+  const add = () => {
+    change(D2, ['  weight:', `${COLUMN}  weight:`]);
+    update('product');
+  };
+
+  test('description copied from D2 follows it, also when it is removed', () => {
+    add();
+    let before = history();
+    change(D2, ['# Barva', '# Odstín | tón']);
+    expect(update('product', before)[1]).toBe('+ | color | text | null | Odstín \\| tón |');
+    before = history();
+    change(D2, [' # Odstín | tón', '']);
+    expect(update('product', before)[1]).toBe('+ | color | text | null |  |');
+    before = history();
+    change(D2, ['  color: text {constraint: [null]}', COLUMN.trimEnd()]);
+    expect(update('product', before)[1]).toBe('+ | color | text | null | Barva |');
+  });
+
+  test('own description stays, a note behind the copied one too', () => {
+    add();
+    change(`${T}/product.md`, ['| Barva |', '| Barva podle vzorníku |']);
+    let before = history();
+    change(D2, ['# Barva', '# Odstín']);
+    expect(update('product', before)).toEqual([]);
+    change(`${T}/product.md`, ['| Barva podle vzorníku |', '| Odstín; viz [vzorník](./a.md) |']);
+    before = history();
+    change(D2, ['# Odstín', '# Barva']);
+    expect(update('product', before)[1]).toBe('+ | color | text | null | Barva; viz [vzorník](./a.md) |');
+  });
+
+  test('changed constraints are taken over', () => {
+    add();
+    const before = history();
+    change(D2, ['color: text {constraint: [null]}', 'color: uuid {constraint: [not null; foreign_key; customer.id]}']);
+    expect(update('product', before)[1]).toBe('+ | color | uuid | not null, foreign_key (`customer.id`) | Barva |');
+  });
+
+  test('renamed column with a changed comment', () => {
+    add();
+    const before = history();
+    change(D2, ['color: text {constraint: [null]} # Barva', 'shade: text {constraint: [null]} # Odstín']);
+    expect(update('product', before)[1]).toBe('+ | shade | text | null | Odstín |');
+  });
+
+  test('column that returns has its documentation back', () => {
+    add();
+    change(`${T}/product.md`, ['| Barva |', '| Barva podle vzorníku |']);
+    const { removed } = history();
+    let previous = model.relationAt(D2)!.table;
+    change(D2, [COLUMN, '']);
+    expect(update('product', { previous, removed })).toEqual(['- | color | text | null | Barva podle vzorníku |']);
+    previous = model.relationAt(D2)!.table;
+    change(D2, ['  weight:', `${COLUMN}  weight:`]);
+    expect(update('product', { previous, removed })).toEqual(['+ | color | text | null | Barva podle vzorníku |']);
+  });
+});
+
+test('missing description is filled in', () => {
+  change(`${T}/product.md`, ['| Hmotnost v kg |', '|  |']);
+  expect(update('product')[1]).toMatch(/\| Hmotnost v kg \|$/);
 });

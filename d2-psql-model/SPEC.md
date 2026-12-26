@@ -18,7 +18,7 @@ Mimo rozsah: vlastní zvýrazňování syntaxe a obecný náhled D2 (zajišťuje
 - **Do modelu se nepřidávají technické značky.** Žádný atribut `link` v D2 a žádné technické komentáře v D2. Komentáře v D2 jsou popisy tabulek a sloupců, rozšíření je tak čte.
 - **YAML hlavička v MD se zatím nepoužívá.** Viz otevřené otázky.
 - **Diagram je samostatná vizualizace** vazeb mezi vyjmenovanými tabulkami. Tabulky nevlastní ani netřídí: tabulka může být v libovolném počtu diagramů i v žádném. Jediné zařazení tabulky je databáze a schéma.
-- **První verze soubory modelu jen čte.** Mění je až funkce verze 1.1, vždy na výslovný příkaz.
+- **První verze soubory modelu jen čte.** Mění je až funkce verze 1.1, a to na výslovný příkaz. Jedinou výjimkou je kapitola Sloupce, která se aktualizuje při uložení D2.
 - **Žádná data z reálných modelů v tomto repozitáři.** Testy používají malý vymyšlený model. Skutečný model slouží jen k ruční kontrole, jen ke čtení, a jeho názvy, obsah ani cesty se sem nezapisují.
 
 ## 3. Struktura modelu
@@ -209,6 +209,7 @@ Závažnost jde změnit nebo kontrolu vypnout v nastavení `d2PsqlModel.checks`.
 - **Přejmenování databáze** z kontextové nabídky stromu, s náhledem změn: adresář, importy, odkazy a všechny výskyty v MD modelu včetně zpětných apostrofů. Webové adresy a komentáře v D2 se nemění. Soubory mimo model se nemění, po přejmenování se v nich starý název vyhledá.
 - **Přejmenování tabulky** ve všech souborech modelu včetně názvů souborů, s náhledem změn. Mění i indexy `ux_` a `ix_` s názvem tabulky. Výskyty v běžném textu MD nabídne v náhledu nezaškrtnuté. Sloupce `<tabulka>_id` nemění. Spouští se klávesou F2 na názvu v D2 nebo z kontextové nabídky stromu. Přejmenuje i seed a JSON schémata včetně odkazů. Výskyty ve zpětných apostrofech nemění, po přejmenování zobrazí seznam souborů MD, kde zůstaly. Komentáře v D2 nemění.
 - **Doplnění MD podle D2** (rychlá oprava k `M202` a `M203`), popisy se zachovají. Popis nového řádku je komentář z D2, u `id`, auditních sloupců a indexů bez komentáře ustálený text. Sloupec přejmenovaný v D2 se pozná podle stejné pozice a typu a popis si ponechá. V omezeních se mění jen `null` / `not null`.
+- **Aktualizace MD při uložení D2:** uložení tabulky nebo pohledu upraví kapitolu Sloupce stejně jako rychlá oprava. Navíc převezme změněná omezení a změněný komentář, ten ale jen tehdy, když je popis v MD prázdný nebo odpovídal předchozímu komentáři. Vlastní popis v MD zůstává. Když D2 obsahuje řádek, kterému parser nerozumí, neaktualizuje se nic. Sloupec, který se po odebrání vrátí, dostane svůj popis zpět, dokud je VS Code otevřený. MD se rovnou uloží, pokud v něm nebyly neuložené změny. Vypíná se nastavením `d2PsqlModel.updateDocumentationOnSave`.
 - **Doplňování při psaní:** názvy tabulek a sloupců ve vazbách a omezeních, třídy, typy.
 - **Náhled diagramu s klikacími tabulkami.** SVG vytvoří `d2` do dočasného adresáře, odkazy doplní rozšíření až ve svém náhledu. Do modelu se nic nezapisuje. Klik na tabulku ukáže její okolí, dvojklik otevře její D2. Náhled zobrazuje i neuložené změny.
 - **Okolí tabulky:** dočasný diagram tabulky a jejích sousedů: tabulek, na které odkazuje, a tabulek, které odkazují na ni.

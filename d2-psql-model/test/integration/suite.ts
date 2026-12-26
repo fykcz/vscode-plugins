@@ -549,6 +549,43 @@ const changes: Tests = {
     await assert.rejects(at('vscode.prepareRename', INVOICE, 'due_date'));
   },
 
+  async 'saving D2 updates the documentation'() {
+    const path = PRODUCT.replace('.d2', '.md');
+    const [originalD2, originalMd] = [PRODUCT, path].map(item => readFileSync(file(item), 'utf8'));
+    const document = await vscode.workspace.openTextDocument(file(PRODUCT));
+    const replace = async (from: string, to: string) => {
+      const offset = document.getText().indexOf(from);
+      assert.ok(offset >= 0, from);
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, new vscode.Range(document.positionAt(offset), document.positionAt(offset + from.length)), to);
+      await vscode.workspace.applyEdit(edit);
+      await document.save();
+    };
+    const expectRow = async (row: string) => {
+      await waitFor(() => readFileSync(file(path), 'utf8').includes(row));
+      assert.ok(readFileSync(file(path), 'utf8').includes(row), row);
+    };
+    await replace('  weight:', '  color: text {constraint: [null]}\n  weight:');
+    await expectRow('| color | text | null |  |');
+    await replace('  color: text {constraint: [null]}', '  color: text {constraint: [null]} # Barva');
+    await expectRow('| color | text | null | Barva |');
+    await replace('# Barva', '# Barva zboží');
+    await expectRow('| color | text | null | Barva zboží |');
+    await expectFindings();
+
+    await configure('updateDocumentationOnSave', false);
+    await replace('# Barva zboží', '# Odstín');
+    await pause(500);
+    await expectRow('| Barva zboží |');
+    await configure('updateDocumentationOnSave', undefined);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    writeFileSync(file(PRODUCT), originalD2!);
+    writeFileSync(file(path), originalMd!);
+    await waitFor(() => store.models[0]!.model.text(path) === document.getText());
+    await expectFindings();
+  },
+
   async 'quick fix of the documentation'() {
     const path = 'ShopDB/public/tables/product.md';
     const restore = replaceOnDisk(path, '| varchar(20) | not null |', '| varchar(30) | null |');

@@ -510,6 +510,12 @@
           "default": "",
           "scope": "machine",
           "markdownDescription": "Path of the `d2` program used by the preview. When empty, `d2` from `PATH` is used."
+        },
+        "d2PsqlModel.updateDocumentationOnSave": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Update section \"Sloupce\" of the documentation when a table or view is saved. Descriptions written only in the documentation are kept."
         }
       }
     }

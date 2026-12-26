@@ -9,6 +9,19 @@ export interface LineEdit {
   lines: string[];
 }
 
+/** What is known about the table before the change. It allows to tell own texts of the documentation from copied ones. */
+export interface History {
+  /** The table as it was when the documentation was last updated. */
+  previous?: Table;
+  /** Rows removed from the documentation, by name. A column that returns gets its documentation back. */
+  removed: Map<string, RemovedRow>;
+}
+
+interface RemovedRow {
+  line: string;
+  previous?: Row;
+}
+
 const HEADER = ['| Sloupec | Typ | Omezení | Popis |', '|---------|-----|---------|-------|'];
 
 /** Descriptions of columns that usually have no comment in D2. */
@@ -24,7 +37,7 @@ const USUAL_DESCRIPTIONS: Record<string, string> = {
  * Brings the table in section "Sloupce" in line with the D2 file. Rows that already match stay untouched,
  * in the others only the wrong part changes. Returns undefined when there is nothing to do.
  */
-export function updateColumns(model: Model, relation: Relation): LineEdit | undefined {
+export function updateColumns(model: Model, relation: Relation, history?: History): LineEdit | undefined {
   const text = model.text(relation.path.replace(/\.d2$/, '.md'));
   if (text === undefined || !relation.table) return undefined;
   const lines = text.split(/\r\n|\r|\n/);
@@ -56,12 +69,24 @@ export function updateColumns(model: Model, relation: Relation): LineEdit | unde
     if (!documented.has(name)) documented.set(name, row);
   }
   const renamed = findRenamed(relation.table, table.rows, documented);
+  const previous = new Map(history?.previous?.rows.map(row => [row.name.text, row]));
+  const used = new Set<MdRow>();
   const updated = rows.map(row => {
     const existing = documented.get(row.name.text) ?? renamed.get(row);
-    return existing
-      ? updateRow(lines[existing.span.line]!, existing, row)
+    if (existing) {
+      used.add(existing);
+      return updateRow(lines[existing.span.line]!, existing, row, previous.get(documentedName(existing)));
+    }
+    const removed = history?.removed.get(row.name.text);
+    const restored = removed && parseMarkdown(`# \n${HEADER.join('\n')}\n${removed.line}`).sections[0]?.tables[0]?.rows[0];
+    return restored
+      ? updateRow(removed.line, restored, row, removed.previous)
       : newRow(row, table.header.cells.length, jsonSchemaLink(row));
   });
+
+  for (const [name, row] of documented) {
+    if (!used.has(row)) history?.removed.set(name, { line: lines[row.span.line]!, previous: previous.get(name) });
+  }
 
   const headerLine = table.header.span.line;
   const start = headerLine + (/^[\s|:-]+$/.test(lines[headerLine + 1] ?? '') ? 2 : 1);
@@ -127,10 +152,16 @@ function gaps<T>(items: T[], knownName: (item: T) => string | undefined): Map<st
   return result;
 }
 
-function updateRow(line: string, { cells }: MdRow, row: Row): string {
-  const [name, type, constraints] = cells;
+function updateRow(line: string, { cells }: MdRow, row: Row, previous?: Row): string {
+  const [name, type, constraints, description] = cells;
   const changes: [cell: Token | undefined, text: string][] = [];
-  if (plainText(constraints?.text ?? '') !== '' || row.nullability) {
+  const newDescription = updateDescription(description?.text ?? '', row, previous);
+  if (newDescription !== undefined) changes.push([description, newDescription]);
+  if (previous && formatConstraints(previous) !== formatConstraints(row)) {
+    if (withoutBackticks(constraints?.text ?? '') !== withoutBackticks(formatConstraints(row))) {
+      changes.push([constraints, escapeCell(formatConstraints(row))]);
+    }
+  } else if (plainText(constraints?.text ?? '') !== '' || row.nullability) {
     if (documentedNullability(constraints?.text ?? '') !== row.nullability) {
       changes.push([constraints, withNullability(constraints?.text ?? '', row.nullability)]);
     }
@@ -151,6 +182,22 @@ function updateRow(line: string, { cells }: MdRow, row: Row): string {
       : line.slice(0, start) + text + line.slice(end);
   }
   return line;
+}
+
+/** Replaces the description only when it is missing or was copied from D2; a text of its own stays. */
+function updateDescription(text: string, row: Row, previous?: Row): string | undefined {
+  const wanted = escapeCell(row.description?.text ?? '');
+  if (text === '') return wanted || undefined;
+  if (!previous) return undefined;
+  const copied = escapeCell(previous.description?.text ?? usualDescription(previous));
+  // A note, such as a link to the JSON schema, may follow.
+  if (copied === '' || (text !== copied && !text.startsWith(`${copied}; `))) return undefined;
+  const updated = (wanted || escapeCell(usualDescription(row))) + text.slice(copied.length);
+  return updated === text ? undefined : updated.replace(/^; /, '');
+}
+
+function withoutBackticks(text: string): string {
+  return text.replaceAll('`', '');
 }
 
 function newRow(row: Row, cellCount: number, note?: string): string {
