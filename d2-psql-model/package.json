@@ -358,7 +358,7 @@
                 "off"
               ],
               "default": "error",
-              "markdownDescription": "Target of `foreign_key` is missing, does not exist or does not match the edge"
+              "markdownDescription": "Target of `foreign_key` is missing, not separated by a semicolon, does not exist or does not match the edge"
             },
             "M201": {
               "type": "string",
@@ -515,7 +515,7 @@
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "markdownDescription": "Update section \"Sloupce\" of the documentation when a table or view is saved. Descriptions written only in the documentation are kept."
+          "markdownDescription": "Update sections \"Sloupce\" and \"Vztahy\" of the documentation when a table or view is saved. Descriptions written only in the documentation are kept."
         }
       }
     }

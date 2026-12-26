@@ -1,5 +1,6 @@
 import type { Row, Table } from './d2';
-import { isLogical, type Model, type Relation } from './model';
+import { foreignKeysWithoutEdge } from './edges';
+import type { Model, Relation } from './model';
 import type { Position } from './navigation';
 
 export type CompletionKind = 'table' | 'column' | 'edge' | 'class' | 'type' | 'keyword';
@@ -135,14 +136,6 @@ function constraintItems(
   const isNullabilityUsed = used.has('null') || used.has('not null');
   const available = CONSTRAINTS.filter(item => !used.has(item) && !(isNullabilityUsed && /^(?:not )?null$/.test(item)));
   return [current.length, available.map(label => ({ label, kind: 'keyword' }))];
-}
-
-/** Foreign keys whose column is not a source of any physical edge, except the one being written. */
-function foreignKeysWithoutEdge({ file, table }: Relation, line: number): Row[] {
-  const connected = new Set(file.edges
-    .filter(edge => edge.startLine !== line && !isLogical(edge))
-    .flatMap(edge => edge.columns.map(column => column.source.text)));
-  return (table?.rows ?? []).filter(row => row.foreignKey?.target && !connected.has(row.name.text));
 }
 
 /** Tables from the same schema first, then from the same database, then the others. */

@@ -1,24 +1,25 @@
 import * as vscode from 'vscode';
-import type { Table } from '../core/d2';
+import type { D2File } from '../core/d2';
 import { updateColumns, type History } from '../core/documentation';
 import { parseD2 } from '../core/parser';
+import { updateRelationships, type RelationshipHistory } from '../core/relationships';
 import { toTextEdit, toUri } from './convert';
 import type { ModelStore } from './modelStore';
 
 const CHANGE_DELAY_MS = 300;
 
-/** Keeps section "Sloupce" of the documentation in step with saved D2 files. */
+/** Keeps sections "Sloupce" and "Vztahy" of the documentation in step with saved D2 files. */
 export function registerDocumentationUpdates(store: ModelStore): vscode.Disposable {
-  /** Tables as they were saved last time, by path of the D2 file. */
-  const saved = new Map<string, Table | undefined>();
-  const removed = new Map<string, History['removed']>();
+  /** Definitions as they were saved last time, by path of the D2 file. */
+  const saved = new Map<string, D2File>();
+  const removed = new Map<string, { columns: History['removed']; relationships: RelationshipHistory['removed'] }>();
   const timers = new Map<string, NodeJS.Timeout>();
 
   const remember = (document: vscode.TextDocument) => {
     if (document.uri.scheme !== 'file' || !document.fileName.endsWith('.d2') || document.isDirty) return;
-    const { tables, problems } = parseD2(document.getText());
+    const definition = parseD2(document.getText());
     // A half-written table must not become the one to compare with.
-    if (problems.length === 0) saved.set(document.uri.fsPath, tables[0]);
+    if (definition.problems.length === 0) saved.set(document.uri.fsPath, definition);
   };
 
   const update = async (document: vscode.TextDocument): Promise<void> => {
@@ -30,14 +31,20 @@ export function registerDocumentationUpdates(store: ModelStore): vscode.Disposab
     if (relation.file.problems.length > 0 || relation.table.rows.length === 0) return;
 
     const key = document.uri.fsPath;
-    if (!removed.has(key)) removed.set(key, new Map());
-    const edit = updateColumns(file.model, relation, { previous: saved.get(key), removed: removed.get(key)! });
-    if (!edit) return;
+    if (!removed.has(key)) removed.set(key, { columns: new Map(), relationships: [] });
+    const { columns, relationships } = removed.get(key)!;
+    const previous = saved.get(key);
+    // Both are computed from the same text and each changes only its own section.
+    const edits = [
+      updateColumns(file.model, relation, { previous: previous?.tables[0], removed: columns }),
+      updateRelationships(file.model, relation, { previous: previous?.edges, removed: relationships }),
+    ].filter(edit => edit !== undefined);
+    if (edits.length === 0) return;
     const documentation = await vscode.workspace.openTextDocument(toUri(file.root, file.path.replace(/\.d2$/, '.md')));
     // Changes that the user has not saved yet are left to the user.
     const hadUnsavedChanges = documentation.isDirty;
     const workspaceEdit = new vscode.WorkspaceEdit();
-    workspaceEdit.set(documentation.uri, [toTextEdit(documentation, edit)]);
+    workspaceEdit.set(documentation.uri, edits.map(edit => toTextEdit(documentation, edit)));
     if (await vscode.workspace.applyEdit(workspaceEdit) && !hadUnsavedChanges) await documentation.save();
   };
 
@@ -55,7 +62,7 @@ export function registerDocumentationUpdates(store: ModelStore): vscode.Disposab
     vscode.workspace.onDidSaveTextDocument(document => {
       if (!document.fileName.endsWith('.d2')) return;
       clearTimeout(timers.get(document.uri.fsPath));
-      // The columns are compared before the first waiting, so the saved table can be replaced right away.
+      // The sections are compared before the first waiting, so the saved definition can be replaced right away.
       void update(document);
       remember(document);
     }),

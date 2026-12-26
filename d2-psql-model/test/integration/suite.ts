@@ -586,6 +586,43 @@ const changes: Tests = {
     await expectFindings();
   },
 
+  async 'foreign key: semicolon, edge and relationships in the documentation'() {
+    const path = PRODUCT.replace('.d2', '.md');
+    const [originalD2, originalMd] = [PRODUCT, path].map(item => readFileSync(file(item), 'utf8'));
+    const document = await vscode.workspace.openTextDocument(file(PRODUCT));
+    const line = document.getText().split(/\r?\n/).findIndex(text => text.startsWith('  weight:'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(line, 0), '  owner_id: uuid {constraint: [null; foreign_key: customer.id]} # Vlastník\n');
+    await vscode.workspace.applyEdit(edit);
+    await document.save();
+    const fix = async (code: string, title: string) => {
+      const find = () => vscode.languages.getDiagnostics(document.uri).find(item => item.code === code);
+      await waitFor(() => !!find());
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider', document.uri, find()!.range, vscode.CodeActionKind.QuickFix.value);
+      const action = actions.find(item => item.title.includes(title));
+      assert.ok(action?.edit, title);
+      await vscode.workspace.applyEdit(action.edit);
+      await document.save();
+      // Older findings must not be mistaken for those of the new text.
+      await pause(800);
+    };
+    await fix('M106', 'semicolon');
+    await fix('M104', 'Add edge to "customer"');
+    assert.match(document.getText(), /product <-> customer: owner_id = id \{\r?\n  class: many_to_one\r?\n\}/);
+    await expectFindings();
+    await waitFor(() => readFileSync(file(path), 'utf8').includes('- **product** → **[customer](./customer.md)**: `owner_id` = `id`'));
+    const documentation = readFileSync(file(path), 'utf8');
+    assert.match(documentation, /## Vztahy\r?\n\r?\n- \*\*product\*\* → \*\*\[customer\]\(\.\/customer\.md\)\*\*: `owner_id` = `id`/);
+    assert.match(documentation, /\| owner_id \| uuid \| null, foreign_key \(`customer\.id`\) \| Vlastník \|/);
+
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    writeFileSync(file(PRODUCT), originalD2!);
+    writeFileSync(file(path), originalMd!);
+    await waitFor(() => store.models[0]!.model.text(path)!.length === originalMd!.length);
+    await expectFindings();
+  },
+
   async 'quick fix of the documentation'() {
     const path = 'ShopDB/public/tables/product.md';
     const restore = replaceOnDisk(path, '| varchar(20) | not null |', '| varchar(30) | null |');

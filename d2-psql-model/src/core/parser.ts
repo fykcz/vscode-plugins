@@ -10,6 +10,7 @@ const EDGE_START = new RegExp(String.raw`^(\s*)(${NAME})(\s*<->\s*)(${NAME})(?:(
 const PROPERTY = new RegExp(String.raw`^(\s*)(${NAME})(\s*:\s*)(.+)$`, 'u');
 const CONSTRAINT_BLOCK = /\{\s*constraint\s*:\s*\[/;
 const FK_TARGET = new RegExp(String.raw`^(${NAME})\.(${NAME})$`, 'u');
+const FK_MISSPELLED = new RegExp(String.raw`^(foreign_key\s*:\s*|foreign_key\s+)(${NAME})\.(${NAME})$`, 'u');
 const LABEL_PAIR = new RegExp(String.raw`^(${NAME})(\s*=\s*)(${NAME})(?:\\n(.*))?$`, 'u');
 const LABEL_COMPOSITE = /^\(([^()]+)\)(?:\s+(.+))?$/;
 const ARROWHEAD = /^\s*(?:source|target)-arrowhead\s*:/;
@@ -305,7 +306,7 @@ function rowKind(name: string, type: string): RowKind {
 
 function foreignKey(constraints: Constraint[]): ForeignKey | undefined {
   const index = constraints.findIndex(c => c.text === 'foreign_key');
-  if (index < 0) return undefined;
+  if (index < 0) return misspelledForeignKey(constraints);
   const { span } = constraints[index]!;
   const next = constraints[index + 1];
   const match = next && FK_TARGET.exec(next.text);
@@ -318,6 +319,24 @@ function foreignKey(constraints: Constraint[]): ForeignKey | undefined {
       column: token(line, start + match[1]!.length + 1, match[2]!),
     },
   };
+}
+
+/** A colon or a space instead of the semicolon. The target is known, so other findings make sense. */
+function misspelledForeignKey(constraints: Constraint[]): ForeignKey | undefined {
+  for (const { text, span } of constraints) {
+    const match = FK_MISSPELLED.exec(text);
+    if (!match) continue;
+    const start = span.start + match[1]!.length;
+    return {
+      span,
+      target: {
+        table: token(span.line, start, match[2]!),
+        column: token(span.line, start + match[2]!.length + 1, match[3]!),
+      },
+      isMisspelled: true,
+    };
+  }
+  return undefined;
 }
 
 function parseLabel(label: Token): { columns: ColumnPair[]; note?: string } {
