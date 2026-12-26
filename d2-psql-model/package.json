@@ -209,7 +209,7 @@
         },
         {
           "command": "d2PsqlModel.tree.rename",
-          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view|database)\\b/",
+          "when": "view == d2PsqlModel.tree && viewItem =~ /^(table|view)\\b/",
           "group": "3_rename@1"
         },
         {

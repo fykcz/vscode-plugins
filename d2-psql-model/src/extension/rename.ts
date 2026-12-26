@@ -1,11 +1,9 @@
-import { isAbsolute, relative } from 'node:path';
+import { relative } from 'node:path';
 import * as vscode from 'vscode';
-import { planDatabaseRename, validateDatabaseName } from '../core/databases';
 import { Model, type Relation } from '../core/model';
 import { symbolAt } from '../core/navigation';
 import { codeMentions, planRename, validateRename, type Documents, type Renaming, type TextChange } from '../core/rename';
 import { toLocation, toRange, toUri } from './convert';
-import { askForName as askForDatabaseName, directories } from './databases';
 import type { LoadedModel, ModelStore } from './modelStore';
 import type { Element } from './treeView';
 
@@ -39,31 +37,6 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     pending = { root: loaded.root, oldName: relation.name, newPath: renamedPath(relation, name), silent };
     return edit;
   };
-  const renameDatabase = async ({ root, node }: Element, newName: unknown) => {
-    const database = node!.label;
-    const existing = await directories(root);
-    const name = typeof newName === 'string' ? newName : await askForDatabaseName(
-      `Rename database ${database}`, 'New name. All changes are shown before they are made.', existing, validateDatabaseName, database);
-    // The model may have been loaded again while the question was open.
-    const loaded = store.models.find(item => item.root.fsPath === root.fsPath);
-    if (!name || name === database || !loaded) return;
-    const plan = planDatabaseRename(loaded.model, database, name, await readDocuments(loaded));
-    checkSaved(root, plan.files);
-    // When a directory cannot be renamed within the edit, VS Code does not save the changed texts, so it follows after them.
-    const edit = createEdit(root, { ...plan, files: [] });
-    // Without any text there is nothing to preview, e.g. when only the directory remained after a previous failure.
-    if (plan.changes.length > 0 && !await vscode.workspace.applyEdit(edit, { isRefactoring: true })) return;
-    try {
-      await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Renaming database ${database} to ${name}` },
-        () => renameSilently(root, plan.files));
-    } catch (error) {
-      throw new Error(`Directory "${database}" could not be renamed, another program is probably using it. `
-        + `Texts are already changed: rename the directory to "${name}" yourself, or use Undo to return them. ${String(error)}`);
-    }
-    await showOutsideMentions(store, root, database);
-  };
-
   return vscode.Disposable.from(
     vscode.languages.registerRenameProvider(D2_FILES, {
       prepareRename: (document, position) => {
@@ -79,7 +52,6 @@ export function registerRename(store: ModelStore): vscode.Disposable {
     }),
     // The context menu passes also the list of selected elements as the second argument.
     vscode.commands.registerCommand('d2PsqlModel.tree.rename', async (element: Element, newName?: unknown) => {
-      if (element.node?.kind === 'database') return renameDatabase(element, newName);
       const path = element.node?.item?.path;
       const find = () => {
         const loaded = store.models.find(({ root }) => root.fsPath === element.root.fsPath);
@@ -154,7 +126,7 @@ async function finish(store: ModelStore, renaming: Pending): Promise<void> {
 }
 
 /**
- * VS Code can change links by itself after a Markdown file or a directory is renamed. It takes positions of the links
+ * VS Code can change links by itself after a Markdown file is renamed. It takes positions of the links
  * from the text before our changes, which damages the lines. Such files are therefore renamed without the event
  * it waits for; all links are already changed by this extension.
  */
@@ -172,61 +144,8 @@ function checkSaved(root: vscode.Uri, files: Renaming['files']): void {
 async function renameSilently(root: vscode.Uri, files: Renaming['files']): Promise<void> {
   await Promise.all(documentsIn(root, files).map(waitUntilSaved));
   for (const { from, to } of files) {
-    const [source, target] = [toUri(root, from), toUri(root, to)];
-    const { type } = await vscode.workspace.fs.stat(source);
-    if (type === vscode.FileType.Directory) await moveContent(source, target);
-    else await vscode.workspace.fs.rename(source, target, { overwrite: false });
+    await vscode.workspace.fs.rename(toUri(root, from), toUri(root, to), { overwrite: false });
   }
-}
-
-/**
- * Windows does not rename a directory while a program watches a directory inside, which VS Code itself does when it
- * validates Markdown links. VS Code would try it again for a minute. Files can be moved even then. After a failure
- * they are returned.
- */
-async function moveContent(source: vscode.Uri, target: vscode.Uri): Promise<void> {
-  const { fs } = vscode.workspace;
-  const directories: { from: vscode.Uri; to: vscode.Uri }[] = [];
-  const files: { from: vscode.Uri; to: vscode.Uri }[] = [];
-  const collect = async (from: vscode.Uri, to: vscode.Uri): Promise<void> => {
-    directories.push({ from, to });
-    for (const [name, type] of await fs.readDirectory(from)) {
-      const item = { from: vscode.Uri.joinPath(from, name), to: vscode.Uri.joinPath(to, name) };
-      if (type === vscode.FileType.Directory) await collect(item.from, item.to);
-      else files.push(item);
-    }
-  };
-  await collect(source, target);
-
-  const moved: typeof files = [];
-  try {
-    for (const { to } of directories) await fs.createDirectory(to);
-    for (const item of files) {
-      await fs.rename(item.from, item.to, { overwrite: false });
-      moved.push(item);
-    }
-  } catch (error) {
-    for (const { from, to } of moved.reverse()) await fs.rename(to, from, { overwrite: false });
-    await deleteEmpty(directories.map(({ to }) => to));
-    throw error;
-  }
-  if (!await deleteEmpty(directories.map(({ from }) => from))) {
-    void vscode.window.showWarningMessage(
-      `All files were moved, but the old directory "${vscode.workspace.asRelativePath(source)}" is used by another program. Delete it yourself.`);
-  }
-}
-
-/** Deletes directories listed from the outermost; one that is not empty or is in use remains. */
-async function deleteEmpty(directories: vscode.Uri[]): Promise<boolean> {
-  let isComplete = true;
-  for (const directory of directories.toReversed()) {
-    try {
-      await vscode.workspace.fs.delete(directory, { recursive: false, useTrash: false });
-    } catch {
-      isComplete = false;
-    }
-  }
-  return isComplete;
 }
 
 /** VS Code saves the changed files at the same time. The result of `save` is then negative, so the state decides. */
@@ -238,12 +157,9 @@ async function waitUntilSaved(document: vscode.TextDocument): Promise<void> {
   }
 }
 
-/** Documents of the files, or of all files in them when they are directories. */
+/** Open documents of the files. `relative` ignores the case of paths in Windows. */
 function documentsIn(root: vscode.Uri, files: Renaming['files']): vscode.TextDocument[] {
-  return vscode.workspace.textDocuments.filter(({ uri }) => uri.scheme === 'file' && files.some(({ from }) => {
-    const path = relative(toUri(root, from).fsPath, uri.fsPath);
-    return !path.startsWith('..') && !isAbsolute(path);
-  }));
+  return vscode.workspace.textDocuments.filter(({ uri }) => files.some(({ from }) => relative(toUri(root, from).fsPath, uri.fsPath) === ''));
 }
 
 /** Lists the files where the old name remains in inline code, which may also mean a column or anything else. */
@@ -260,28 +176,6 @@ async function showCodeMentions(store: ModelStore, { root, oldName, newPath }: P
   const fileCount = new Set(locations.map(({ uri }) => uri.path)).size;
   void vscode.window.showInformationMessage(
     `\`${oldName}\` remains in backticks at ${locations.length} place(s) in ${fileCount} documentation file(s).`);
-}
-
-/** Lists files outside the model that contain the old name in the Search view; the extension does not change them. */
-async function showOutsideMentions(store: ModelStore, root: vscode.Uri, oldName: string): Promise<void> {
-  await store.refresh();
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  const excluded = folders.flatMap(folder => {
-    const path = relative(folder.uri.fsPath, root.fsPath).replaceAll('\\', '/');
-    if (path.startsWith('..') || isAbsolute(path)) return [];
-    return [['.', ...(folders.length > 1 ? [folder.name] : []), ...(path === '' ? [] : [path])].join('/')];
-  });
-  // The model is the whole workspace, nothing is outside.
-  if (excluded.includes('.')) return;
-  await vscode.commands.executeCommand('workbench.action.findInFiles', {
-    query: oldName,
-    filesToInclude: '',
-    filesToExclude: excluded.join(', '),
-    isRegex: false,
-    isCaseSensitive: true,
-    matchWholeWord: true,
-    triggerSearch: true,
-  });
 }
 
 /** All Markdown files of the model, also those outside its index such as the common README. */

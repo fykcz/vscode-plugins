@@ -117,15 +117,14 @@ async function pick(uris: vscode.Uri[], placeHolder: string): Promise<vscode.Uri
   return (await vscode.window.showQuickPick(items, { placeHolder }))?.uri;
 }
 
-export function askForName(
-  title: string, prompt: string, existing: string[], validate: (name: string, existing: string[]) => string | undefined, value = '',
+function askForName(
+  title: string, prompt: string, existing: string[], validate: (name: string, existing: string[]) => string | undefined,
 ): Thenable<string | undefined> {
   return vscode.window.showInputBox({
     title,
     prompt,
-    value,
     ignoreFocusOut: true,
-    validateInput: text => text === value && value !== '' ? undefined : validate(text, existing),
+    validateInput: text => validate(text, existing),
   });
 }
 
@@ -139,7 +138,7 @@ function askForDescription(title: string, schema: string): Thenable<string | und
 }
 
 /** Names of directories in the directory, which may not exist yet. */
-export async function directories(uri: vscode.Uri): Promise<string[]> {
+async function directories(uri: vscode.Uri): Promise<string[]> {
   const entries = await readdir(uri.fsPath, { withFileTypes: true }).catch(() => []);
   return entries.filter(entry => entry.isDirectory()).map(({ name }) => name);
 }

@@ -11,7 +11,6 @@ VS Code extension for PostgreSQL data models written in [D2](https://d2lang.com/
 - **Completion** of tables and columns in edges, foreign keys and indexes, of constraints, classes and types. Foreign keys without an edge are offered first.
 - **New table and view** from the context menu of a schema or from the command palette. Creates the D2 file and its documentation and adds them to the schema README.
 - **New database and schema** with the + button of the tree, from the context menu of a database or from the command palette. Creates the directories, the schema README and a row in the common README. Without a model in the workspace it creates a new one.
-- **Rename** a database from the context menu of the tree. Changes links, imports and documentation of the model after a preview, then searches for the old name outside the model.
 - **Rename** a table or view with F2 or from the context menu of the tree. Changes files, references, indexes, seeds, JSON schemas and links after a preview, then lists the documentation files where the old name remains in backticks.
 - **Documentation follows D2**: saving a table or view updates sections "Sloupce" and "Vztahy" of its documentation. Descriptions written only in the documentation are kept. Can be turned off by `d2PsqlModel.updateDocumentationOnSave`.
 - **Quick fix** for `M202` and `M203` updates section "Sloupce" of the documentation from the D2 file and keeps the existing descriptions.

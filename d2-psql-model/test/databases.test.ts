@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { checkModel } from '../src/core/checks';
 import { createRelation } from '../src/core/creation';
 import {
-  createCommonFiles, createCommonReadme, createSchema, planDatabaseRename, validateDatabaseName, validateSchemaName,
+  createCommonFiles, createCommonReadme, createSchema, validateDatabaseName, validateSchemaName,
 } from '../src/core/databases';
 import { isRoot, loadModel } from '../src/core/loader';
 import type { Model } from '../src/core/model';
@@ -92,24 +92,4 @@ test('names', () => {
   }
   expect(validateSchemaName('jobs', ['public'])).toBeUndefined();
   for (const name of ['', 'Jobs', 'public', '..']) expect(validateSchemaName(name, ['public']), name).toBeDefined();
-});
-
-test('rename of a database', () => {
-  const documents = new Map([
-    ['README.md', `${OVERVIEW}\nText ShopDB, ShopDB2 a \`ShopDB.public\`, [web](https://x.cz/ShopDB/a) i https://x.cz/ShopDB\n\n\`\`\`\nUSE ShopDB;\n\`\`\`\n`],
-    ...model.paths().filter(path => path.endsWith('.md')).map(path => [path, model.text(path)!] as const),
-  ]);
-  model.setFile('LogDB/public/json-schemes/a.b.schema.json',
-    '{ "$ref": "../../../ShopDB/public/json-schemes/customer.settings.schema.json#/a", "$id": "https://x.cz/ShopDB/a", "x": "ShopDB/y" }');
-  const { changes, files } = planDatabaseRename(model, 'ShopDB', 'StoreDB', documents);
-  expect(files).toEqual([{ from: 'ShopDB', to: 'StoreDB' }]);
-  const line = (path: string, number: number) => (documents.get(path) ?? model.text(path)!).split(/\r?\n/)[number]!;
-  for (const { path, span } of changes) expect(line(path, span.line).slice(span.start, span.end)).toBe('ShopDB');
-  const places = (path: string) => changes.filter(change => change.path === path).map(({ span }) => span.line);
-  // The overview has two in one row, then two in the text and one in the code block.
-  expect(places('README.md')).toEqual([4, 4, 9, 9, 12]);
-  expect(places('LogDB/public/diagrams/Events.d2')).toEqual([4]);
-  expect(places('LogDB/public/json-schemes/a.b.schema.json')).toHaveLength(1);
-  // Imports inside the database do not contain its name.
-  expect(places('ShopDB/public/diagrams/Stock.d2')).toEqual([]);
 });

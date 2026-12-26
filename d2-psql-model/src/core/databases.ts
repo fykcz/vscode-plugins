@@ -1,7 +1,6 @@
 import type { LineEdit } from './documentation';
 import { findLinks, findSection, parseMarkdown, plainText, type MdRow } from './markdown';
-import { importPath, resolvePath, type Model, type Schema } from './model';
-import type { Documents, Renaming, TextChange } from './rename';
+import { resolvePath, type Schema } from './model';
 
 export interface NewSchema extends Schema {
   description: string;
@@ -67,39 +66,6 @@ export function createCommonReadme({ database, schema, description }: NewSchema)
   ].join('\n');
 }
 
-/** Renames the directory of the database and every mention of it in the documentation, except for web addresses. */
-export function planDatabaseRename(model: Model, database: string, name: string, documents: Documents): Renaming {
-  const changes: TextChange[] = [];
-  const add = (path: string, line: number, start: number) =>
-    changes.push({ path, span: { line, start, end: start + database.length }, text: name, kind: 'model' });
-  const isInside = (path: string) => path.startsWith(`${database}/`);
-
-  for (const [path, text] of documents) {
-    lines(text).forEach((line, number) => {
-      const addresses = [...line.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)>"]+/gi)];
-      for (const { index } of line.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])${database}(?![\\p{L}\\p{N}_])`, 'gu'))) {
-        if (!addresses.some(item => item.index <= index && index < item.index + item[0].length)) add(path, number, index);
-      }
-    });
-  }
-  for (const path of model.paths()) {
-    for (const item of model.d2File(path.endsWith('.d2') ? path : '')?.imports ?? []) {
-      const { text, span } = item.path;
-      const line = lines(model.text(path)!)[span.line]!;
-      const index = segmentIndex(text, database);
-      if (index >= 0 && isInside(importPath(path, item))) add(path, span.line, line.indexOf(text, span.start) + index);
-    }
-    if (!path.endsWith('.json')) continue;
-    lines(model.text(path)!).forEach((line, number) => {
-      for (const match of line.matchAll(/"([^":\s]+\/[^":\s]+)"/g)) {
-        const index = segmentIndex(match[1]!, database);
-        if (index >= 0 && isInside(resolvePath(path, match[1]!))) add(path, number, match.index + 1 + index);
-      }
-    });
-  }
-  return { changes, files: [{ from: database, to: name }] };
-}
-
 /** Adds a row after the last schema of the same database, otherwise at the end of the table. */
 function addToOverview(text: string, { database, schema, description }: NewSchema): LineEdit | undefined {
   const target = (row: MdRow) => row.cells.flatMap(findLinks)
@@ -121,15 +87,6 @@ function addToOverview(text: string, { database, schema, description }: NewSchem
     : [`\`${database}\``, link, escapeCell(description)];
   const line = (sameDatabase ?? table.rows.at(-1))?.span.line ?? table.header.span.line + 1;
   return { start: line + 1, end: line + 1, lines: [`| ${cells.join(' | ')} |`] };
-}
-
-/** Position of a whole directory name in a relative path. */
-function segmentIndex(path: string, name: string): number {
-  return path.startsWith(`${name}/`) ? 0 : path.indexOf(`/${name}/`) + 1 || -1;
-}
-
-function lines(text: string): string[] {
-  return text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
 }
 
 function escapeCell(text: string): string {
